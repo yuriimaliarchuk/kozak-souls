@@ -190,12 +190,13 @@ func _physics_process(delta: float) -> void:
 	var player: Player = Game.player
 	var to_p := U.flat(player.global_position - global_position)
 	var dist := to_p.length()
+	var safe := Game.is_safe(player.global_position)
 	danger.visible = state == S.ATTACK and cur["kind"] == "perilous" and at() < float(cur["hits"][0]["t"])
 
 	match state:
 		S.IDLE:
 			_brake(delta)
-			if active and not player.is_dead() and dist < float(def["aggro"]):
+			if active and not player.is_dead() and not safe and dist < float(def["aggro"]):
 				if def["skeleton"] and model.current == "Skeleton_Inactive_Standing_Pose":
 					_set_state(S.AWAKEN)
 					model.play("Skeletons_Awaken_Standing", 0.05, 1.3)
@@ -207,7 +208,7 @@ func _physics_process(delta: float) -> void:
 			if state_t > 0.8:
 				_set_state(S.CHASE)
 		S.CHASE:
-			if player.is_dead() or (not is_boss and global_position.distance_to(home) > 30.0):
+			if player.is_dead() or safe or (not is_boss and global_position.distance_to(home) > 30.0):
 				_set_state(S.RETURN)
 			else:
 				_face(to_p, 6.0, delta)
@@ -260,12 +261,13 @@ func _physics_process(delta: float) -> void:
 				hp = max_hp
 				posture = 0.0
 				_set_state(S.IDLE)
+				visual.rotation.y = home_yaw
 				model.play("Idle_Combat" if def["skeleton"] else "Idle", 0.3)
 			else:
 				_face(to_home, 6.0, delta)
 				_move(to_home.normalized() * float(def["speed"]), delta)
 				model.play(def["walk"], 0.2, def["walk_speed"])
-				if active and not player.is_dead() and dist < float(def["aggro"]) * 0.6:
+				if active and not player.is_dead() and not safe and dist < float(def["aggro"]) * 0.6:
 					_set_state(S.CHASE)
 
 	_regen_posture(delta)

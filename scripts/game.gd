@@ -44,6 +44,16 @@ func upgrade_cost(lvl: int) -> int:
 	return int(80.0 * pow(1.5, lvl))
 
 
+## Біля ватри нечисть не чіпає козака — безпечне місце.
+const SAFE_RADIUS := 9.0
+
+func is_safe(pos: Vector3) -> bool:
+	for v in get_tree().get_nodes_in_group("vatras"):
+		if U.flat(v.global_position - pos).length() < SAFE_RADIUS:
+			return true
+	return false
+
+
 func has_pad() -> bool:
 	return Input.get_connected_joypads().size() > 0
 

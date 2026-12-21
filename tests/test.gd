@@ -158,6 +158,20 @@ func _ready() -> void:
 	await wait(0.1)
 	check(Game.offered == carried, "спокуту віддано Січі")
 
+	# ватра — безпечне місце: нечисть відступає
+	var chaser: Enemy = main.enemies[0]
+	chaser.reset_enemy()
+	p.global_position = chaser.global_position + Vector3(0, 0, 3)
+	await wait(2.0)
+	check(chaser.state in [Enemy.S.CHASE, Enemy.S.ATTACK, Enemy.S.RECOVER], "упир погнався")
+	var v1: Vatra = main.get_children().filter(func(n): return n is Vatra)[0]
+	p.global_position = v1.global_position + Vector3(0, 0, -1.6)
+	p.refill()
+	var hp_safe := p.hp
+	await wait(4.0)
+	check(chaser.state == Enemy.S.RETURN or chaser.state == Enemy.S.IDLE, "біля ватри упир відступив (стан %d)" % chaser.state)
+	check(p.hp == hp_safe, "біля ватри козака не чіпають")
+
 	# ватра і оковита
 	var v2: Vatra = main.get_children().filter(func(n): return n is Vatra)[1]
 	p.global_position = v2.global_position + Vector3(0, 0, -1.6)

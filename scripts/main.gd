@@ -31,7 +31,7 @@ func _ready() -> void:
 	_spawn("drowner", Vector3(15, 0, -36), PI)
 	_spawn("upyr", Vector3(4, 0, -47), PI)
 	_spawn("drowner", Vector3(-13, 0, -49), PI)
-	_spawn("upyr", Vector3(7, 0, -56), PI * 0.9)
+	_spawn("upyr", Vector3(8, 0, -51), PI * 0.9)
 	boss = _spawn("pylypko", ARENA, 0.0)
 	boss.died.connect(_on_boss_died)
 

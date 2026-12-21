@@ -15,6 +15,7 @@ func setup(p_title: String, pos: Vector3) -> Vatra:
 
 
 func _ready() -> void:
+	add_to_group("vatras")
 	var stone := U.mat(Color(0.35, 0.33, 0.3))
 	var wood := U.mat(Color(0.25, 0.15, 0.08))
 	for i in 8:
