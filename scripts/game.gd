@@ -19,6 +19,34 @@ var respawn_point := Vector3(0, 0, 2.5)
 var player: Node = null
 var dropped: Node = null  # спокута, що лежить на місці смерті
 
+# прокачка біля ватри (за спокуту)
+var lvl_strength := 0
+var lvl_health := 0
+var lvl_flask := 0
+var talked := {}           # з якими привидами вже говорили
+var mouse_sens := 0.0018
+var pad_sens := 2.4
+
+
+func dmg_mult() -> float:
+	return 1.0 + 0.12 * lvl_strength
+
+
+func max_hp() -> float:
+	return 100.0 + 15.0 * lvl_health
+
+
+func flask_size() -> int:
+	return 3 + lvl_flask
+
+
+func upgrade_cost(lvl: int) -> int:
+	return int(80.0 * pow(1.5, lvl))
+
+
+func has_pad() -> bool:
+	return Input.get_connected_joypads().size() > 0
+
 
 func _enter_tree() -> void:
 	_setup_input()
@@ -127,6 +155,12 @@ func _setup_input() -> void:
 		"lock_on": [KEY_TAB],
 		"help": [KEY_H],
 		"release_mouse": [KEY_ESCAPE],
+		"menu_up": [KEY_W, KEY_UP],
+		"menu_down": [KEY_S, KEY_DOWN],
+		"menu_ok": [KEY_E, KEY_ENTER],
+		"menu_back": [KEY_ESCAPE, KEY_BACKSPACE],
+		"sens_down": [KEY_MINUS],
+		"sens_up": [KEY_EQUAL],
 	}
 	for action in keys:
 		_ensure(action)
@@ -143,6 +177,38 @@ func _setup_input() -> void:
 		_ensure(action)
 		var m := InputEventMouseButton.new()
 		m.button_index = mouse[action]
+		InputMap.action_add_event(action, m)
+	_setup_pad()
+
+
+## Геймпад (розкладка як у Sekiro): RB удар, RT важкий, LB блок, B ухилення, LT пістоль,
+## X оковита, A ватра/взаємодія, Y віддати спокуту, R3 захоплення цілі, L3 біг, Back підказки.
+func _setup_pad() -> void:
+	var buttons := {
+		"light_attack": JOY_BUTTON_RIGHT_SHOULDER, "guard": JOY_BUTTON_LEFT_SHOULDER,
+		"dodge": JOY_BUTTON_B, "heal": JOY_BUTTON_X, "interact": JOY_BUTTON_A, "offer": JOY_BUTTON_Y,
+		"lock_on": JOY_BUTTON_RIGHT_STICK, "sprint": JOY_BUTTON_LEFT_STICK, "help": JOY_BUTTON_BACK,
+		"menu_up": JOY_BUTTON_DPAD_UP, "menu_down": JOY_BUTTON_DPAD_DOWN, "menu_ok": JOY_BUTTON_A,
+		"menu_back": JOY_BUTTON_B,
+	}
+	for action in buttons:
+		_ensure(action)
+		var b := InputEventJoypadButton.new()
+		b.button_index = buttons[action]
+		InputMap.action_add_event(action, b)
+	var axes := {
+		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
+		"move_forward": [JOY_AXIS_LEFT_Y, -1.0], "move_back": [JOY_AXIS_LEFT_Y, 1.0],
+		"cam_left": [JOY_AXIS_RIGHT_X, -1.0], "cam_right": [JOY_AXIS_RIGHT_X, 1.0],
+		"cam_up": [JOY_AXIS_RIGHT_Y, -1.0], "cam_down": [JOY_AXIS_RIGHT_Y, 1.0],
+		"heavy_attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "pistol": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+	}
+	for action in axes:
+		_ensure(action)
+		InputMap.action_set_deadzone(action, 0.25)
+		var m := InputEventJoypadMotion.new()
+		m.axis = axes[action][0]
+		m.axis_value = axes[action][1]
 		InputMap.action_add_event(action, m)
 
 

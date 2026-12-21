@@ -10,6 +10,7 @@ func wait(sec: float) -> void:
 
 func _ready() -> void:
 	var main = load("res://main.tscn").instantiate()
+	main.skip_intro = true
 	add_child(main)
 	await wait(2.0)
 	var p: Player = Game.player
@@ -21,6 +22,16 @@ func _ready() -> void:
 	await wait(0.6)
 	await snap("face")
 	p.cam_arm.spring_length = 5.6
+	p.global_position = Vector3(-6, 0, -20)
+	p.cam_yaw_target = 0.6
+	p.cam_yaw = 0.6
+	await wait(0.8)
+	await snap("khutir")
+	p.global_position = Vector3(0, 0, -58)
+	p.cam_yaw_target = 0.0
+	p.cam_yaw = 0.0
+	await wait(0.8)
+	await snap("graves")
 	var up: Enemy = main.enemies[0]
 	p.global_position = up.global_position + Vector3(0.5, 0, 2.2)
 	p.cam_yaw = 0.0
@@ -55,4 +66,10 @@ func _ready() -> void:
 	boss._start_attack(boss.def["attacks"][3])
 	await wait(0.6)
 	await snap("boss")
+	var v2: Vatra = main.get_children().filter(func(n): return n is Vatra)[1]
+	Game.spokuta = 300
+	p.global_position = v2.global_position + Vector3(0, 0, -1.6)
+	Game.rest_requested.emit(v2)
+	await wait(2.2)
+	await snap("menu")
 	get_tree().quit()

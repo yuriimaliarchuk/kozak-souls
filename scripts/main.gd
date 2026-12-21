@@ -12,14 +12,12 @@ var boss: Enemy
 var boss_fight := false
 var arena_wall: Node3D
 var busy := false   # іде затемнення (смерть / відпочинок)
+var skip_intro := false
 
 
 func _ready() -> void:
 	randomize()
-	_build_environment()
-	_build_ground()
-	_build_camp()
-	_build_bounds()
+	add_child(World.new().setup(ARENA, ARENA_R))
 
 	var v1 := Vatra.new().setup("Ватра на згарищі", Vector3(0, 0, 4))
 	add_child(v1)
@@ -51,8 +49,28 @@ func _ready() -> void:
 	Game.rest_requested.connect(_on_rest)
 	Game.offer_requested.connect(_on_offer)
 
-	await get_tree().create_timer(1.0).timeout
-	Game.say("Січ на обрії. Йди до неї.", "info")
+	_spawn_ghosts()
+	if not skip_intro:
+		await hud.intro([
+			"Ти прокинувся на згарищі табору.",
+			"Нікого живого. Лише ватра, що не гасне.",
+			"Січ на обрії. Йди до неї.",
+		])
+		Game.say("H — підказки з керування", "info")
+
+
+func _spawn_ghosts() -> void:
+	add_child(Ghost.new().setup("stepan", "Привид Степана", Vector3(5.5, 0, -3.5), -60, [
+		"Ти… ти ще ходиш? Ми ж бачили, як ти впав разом з нами.",
+		"Тієї ночі ти сидів біля ватри сам. А потім очі твої стали чужими.",
+		"Січ? Вона там, на обрії. Та не для тих, хто прийшов із кров'ю на шаблі.",
+	]))
+	add_child(Ghost.new().setup("omelko", "Привид кашовара Омелька", Vector3(-8.5, 0, -67.5), 150, [
+		"П'ять хрестів. Думаєш, ти їх ставив? Ні… їх поставив хтось інший.",
+		"Того дня до табору приходив чужинець у хутрі. Просив води. Ти дав.",
+		"Пилипко чекає там, де ти його лишив. Він досі кличе тебе батьком.",
+		"Коли зламаєш його поставу — не вагайся. Він заслужив на спокій.",
+	], 60))
 
 
 func _spawn(kind: String, pos: Vector3, yaw: float) -> Enemy:
@@ -143,10 +161,12 @@ func _on_rest(vatra: Node) -> void:
 	Game.respawn_point = vatra.global_position + Vector3(0, 0, -1.6)
 	player.refill()
 	_reset_world()
-	await get_tree().create_timer(0.5).timeout
+	await get_tree().create_timer(0.4).timeout
 	await hud.fade_to(0.0, 0.6)
+	Game.say("Ти відпочив. Нечисть повернулася.", "info")
+	hud.open_menu(vatra.title)
+	await hud.menu_closed
 	player.end_rest()
-	Game.say("Ти відпочив біля ватри. Нечисть повернулася.", "info")
 	busy = false
 
 
@@ -161,149 +181,3 @@ func _on_offer(_vatra: Node) -> void:
 func _reset_world() -> void:
 	for e in enemies:
 		e.reset_enemy()
-
-
-# --- Світ (грейбокс) ---------------------------------------------------------
-
-func _build_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.16, 0.14, 0.26)
-	sm.sky_horizon_color = Color(0.85, 0.5, 0.32)
-	sm.ground_horizon_color = Color(0.5, 0.35, 0.25)
-	sm.ground_bottom_color = Color(0.12, 0.1, 0.08)
-	sky.sky_material = sm
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.7, 0.5, 0.42)
-	env.fog_density = 0.0012
-	env.fog_sky_affect = 0.4
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.72, 0.5)
-	sun.light_energy = 1.2
-	sun.rotation_degrees = Vector3(-18, 160, 0)   # низьке вечірнє сонце
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 120.0
-	add_child(sun)
-
-
-func _build_ground() -> void:
-	var ground := StaticBody3D.new()
-	ground.collision_layer = 1
-	var cs := CollisionShape3D.new()
-	cs.shape = WorldBoundaryShape3D.new()
-	ground.add_child(cs)
-	add_child(ground)
-
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(4000, 4000)
-	var gm := StandardMaterial3D.new()
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.02
-	var tex := NoiseTexture2D.new()
-	tex.noise = noise
-	tex.seamless = true
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.36, 0.34, 0.18))
-	grad.set_color(1, Color(0.55, 0.48, 0.26))
-	tex.color_ramp = grad
-	gm.albedo_texture = tex
-	gm.uv1_scale = Vector3(200, 200, 200)
-	gm.roughness = 1.0
-	U.mesh(self, plane, gm)
-
-	# висока трава степу
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = U.box(Vector3(0.04, 0.7, 0.04))
-	mm.instance_count = 4000
-	for i in mm.instance_count:
-		var p := Vector3(randf_range(-45, 45), 0.3, randf_range(-115, 25))
-		if absf(p.x) < 2.5:
-			p.x += 5.0 * signf(p.x + 0.01)   # стежка
-		var b := Basis(Vector3.UP, randf() * TAU).rotated(Vector3(1, 0, 0), randf_range(-0.25, 0.25))
-		var s := randf_range(0.6, 1.4)
-		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3(1, s, 1)), p))
-		mm.set_instance_color(i, Color(0.4, 0.42, 0.22).lerp(Color(0.6, 0.55, 0.32), randf()))
-	var grass_mat := StandardMaterial3D.new()
-	grass_mat.vertex_color_use_as_albedo = true
-	grass_mat.roughness = 1.0
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = grass_mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-
-	# стежка
-	var path := U.mat(Color(0.33, 0.27, 0.18))
-	U.mesh(self, U.box(Vector3(3.5, 0.02, 120)), path, Vector3(0, 0.01, -45))
-
-
-func _build_camp() -> void:
-	var charred := U.mat(Color(0.1, 0.09, 0.08))
-	var canvas := U.mat(Color(0.4, 0.36, 0.3))
-	var wood := U.mat(Color(0.28, 0.2, 0.12))
-	var stone := U.mat(Color(0.4, 0.38, 0.35))
-	var water := U.mat(Color(0.08, 0.12, 0.12), Color.BLACK, 0.0, 0.05)
-
-	# згорілі намети
-	for t in [[Vector3(-6, 0, -3), 20.0, true], [Vector3(6, 0, -6), -15.0, false], [Vector3(-8, 0, -10), 70.0, true], [Vector3(7, 0, 2), 40.0, false]]:
-		var prism := PrismMesh.new()
-		prism.size = Vector3(3.2, 2.4, 4.0)
-		U.mesh(self, prism, charred if t[2] else canvas, t[0] + Vector3(0, 1.2, 0), Vector3(0, t[1], 0))
-	# вози
-	U.solid_box(self, Vector3(1.6, 1.0, 3.2), Vector3(-4, 0.5, 6), wood, 25.0)
-	U.solid_box(self, Vector3(1.6, 1.0, 3.2), Vector3(5, 0.5, -12), charred, -40.0)
-	U.solid_box(self, Vector3(1.6, 1.0, 3.2), Vector3(-10, 0.5, -24), wood, 80.0)
-	# залишки частоколу
-	for i in 14:
-		var x := -12.0 + i * 1.9
-		if absf(x) < 3.0:
-			continue
-		var h := randf_range(1.2, 3.2)
-		U.solid_cylinder(self, 0.18, h, Vector3(x, h * 0.5, -14), charred, Vector3(randf_range(-12, 12), 0, randf_range(-12, 12)))
-	# плавні: темна вода з очеретом
-	U.mesh(self, U.cylinder(9, 9, 0.05, 32), water, Vector3(14, 0.03, -31))
-	for i in 40:
-		var a := randf() * TAU
-		var r := randf_range(8, 10.5)
-		U.mesh(self, U.cylinder(0.03, 0.03, 2.0, 4), U.mat(Color(0.3, 0.35, 0.15)), Vector3(14 + cos(a) * r, 1.0, -31 + sin(a) * r), Vector3(randf_range(-10, 10), 0, randf_range(-10, 10)))
-	# камені
-	for i in 25:
-		var p := Vector3(randf_range(-30, 30), 0, randf_range(-70, 10))
-		if absf(p.x) < 4.0:
-			continue
-		var s := randf_range(0.5, 1.4)
-		U.solid_box(self, Vector3(s * 1.4, s, s * 1.2), p + Vector3(0, s * 0.4, 0), stone, randf() * 360.0)
-	# кургани і хрести побратимів перед ареною
-	for k in [[Vector3(-18, 0, -70), 9.0], [Vector3(20, 0, -76), 11.0], [Vector3(-22, 0, -98), 8.0]]:
-		U.mesh(self, U.sphere(k[1], 24), U.mat(Color(0.42, 0.38, 0.2)), k[0], Vector3.ZERO, Vector3(1, 0.35, 1))
-	for i in 5:
-		var x := -6.0 + i * 3.0
-		U.mesh(self, U.box(Vector3(0.15, 1.6, 0.15)), wood, Vector3(x, 0.8, -70))
-		U.mesh(self, U.box(Vector3(0.8, 0.12, 0.12)), wood, Vector3(x, 1.25, -70))
-	# арена: коло з обгорілих кілків
-	for i in 24:
-		var a := TAU * i / 24.0
-		if absf(sin(a) - 1.0) < 0.1:
-			continue
-		U.mesh(self, U.cylinder(0.15, 0.2, 2.5, 6), charred, ARENA + Vector3(cos(a), 0, sin(a)) * (ARENA_R + 2.0) + Vector3(0, 1.25, 0))
-
-
-func _build_bounds() -> void:
-	var inv := U.mat(Color.BLACK)
-	U.solid_box(self, Vector3(1, 10, 160), Vector3(-42, 5, -45), inv, 0.0, false)
-	U.solid_box(self, Vector3(1, 10, 160), Vector3(42, 5, -45), inv, 0.0, false)
-	U.solid_box(self, Vector3(90, 10, 1), Vector3(0, 5, 22), inv, 0.0, false)
-	U.solid_box(self, Vector3(90, 10, 1), Vector3(0, 5, -112), inv, 0.0, false)

@@ -14,39 +14,39 @@ const DEFS := {
 	"upyr": {
 		"name": "Упир", "model": "res://assets/kaykit/Skeleton_Warrior.glb", "weapon": "res://assets/kaykit/Skeleton_Axe.gltf",
 		"scale": 1.0, "hide": [], "skeleton": true, "superarmor": true,
-		"hp": 90.0, "posture": 70.0, "regen": 16.0, "guard": 0.0, "speed": 2.4, "aggro": 13.0, "reward": 45,
+		"hp": 90.0, "posture": 70.0, "regen": 16.0, "guard": 0.0, "speed": 2.4, "aggro": 11.0, "reward": 45, "tempo": 1.25,
 		"radius": 0.5, "height": 2.1, "cooldown": [0.9, 1.7], "walk": "Walking_D_Skeletons", "walk_speed": 1.3,
 		"attacks": [
 			{"name": "рубка", "min": 0.0, "max": 2.6, "total": 1.6, "kind": "normal", "lunge": [0.55, 0.85, 3.0],
 				"anims": [[0.0, "1H_Melee_Attack_Chop", 0.85]],
-				"hits": [{"t": 0.85, "dmg": 24.0, "posture": 28.0, "reach": 2.6, "arc": 100.0}]},
+				"hits": [{"t": 0.85, "dmg": 20.0, "posture": 28.0, "reach": 2.6, "arc": 100.0}]},
 			{"name": "два помахи", "min": 0.0, "max": 2.5, "total": 1.85, "kind": "normal", "lunge": [0.45, 1.15, 2.0],
 				"anims": [[0.0, "1H_Melee_Attack_Slice_Diagonal", 0.65], [0.75, "1H_Melee_Attack_Slice_Horizontal", 1.1]],
-				"hits": [{"t": 0.65, "dmg": 15.0, "posture": 18.0, "reach": 2.5, "arc": 110.0}, {"t": 1.1, "dmg": 15.0, "posture": 18.0, "reach": 2.5, "arc": 120.0}]},
-			{"name": "розмах", "min": 0.0, "max": 2.8, "total": 1.9, "kind": "perilous",
+				"hits": [{"t": 0.65, "dmg": 12.0, "posture": 18.0, "reach": 2.5, "arc": 110.0}, {"t": 1.1, "dmg": 12.0, "posture": 18.0, "reach": 2.5, "arc": 120.0}]},
+			{"name": "розмах", "min": 0.0, "max": 2.8, "total": 1.9, "kind": "perilous", "weight": 0.25,
 				"anims": [[0.0, "2H_Melee_Attack_Slice", 1.0]],
-				"hits": [{"t": 1.0, "dmg": 30.0, "posture": 30.0, "reach": 2.9, "arc": 170.0}]},
+				"hits": [{"t": 1.0, "dmg": 26.0, "posture": 30.0, "reach": 2.9, "arc": 170.0}]},
 		],
 	},
 	"drowner": {
 		"name": "Потопельник", "model": "res://assets/kaykit/Skeleton_Minion.glb", "weapon": "res://assets/kaykit/Skeleton_Blade.gltf",
 		"scale": 0.85, "hide": [], "skeleton": true, "superarmor": false,
-		"hp": 40.0, "posture": 35.0, "regen": 14.0, "guard": 0.0, "speed": 4.6, "aggro": 11.0, "reward": 20,
+		"hp": 40.0, "posture": 35.0, "regen": 14.0, "guard": 0.0, "speed": 4.4, "aggro": 9.0, "reward": 20, "tempo": 1.2,
 		"radius": 0.38, "height": 1.8, "cooldown": [0.5, 1.2], "walk": "Running_C", "walk_speed": 1.0,
 		"attacks": [
 			{"name": "шкряб", "min": 0.0, "max": 2.2, "total": 0.95, "kind": "normal", "lunge": [0.25, 0.42, 5.0],
 				"anims": [[0.0, "1H_Melee_Attack_Slice_Horizontal", 0.42]],
-				"hits": [{"t": 0.42, "dmg": 10.0, "posture": 14.0, "reach": 2.1, "arc": 110.0}]},
-			{"name": "стрибок з води", "min": 3.0, "max": 7.0, "total": 1.3, "kind": "thrust", "lunge": [0.42, 0.72, 14.0],
+				"hits": [{"t": 0.42, "dmg": 8.0, "posture": 14.0, "reach": 2.1, "arc": 110.0}]},
+			{"name": "стрибок з води", "min": 3.0, "max": 7.0, "total": 1.3, "kind": "thrust", "weight": 0.5, "lunge": [0.42, 0.72, 14.0],
 				"anims": [[0.0, "1H_Melee_Attack_Stab", 0.68]],
-				"hits": [{"t": 0.68, "dmg": 15.0, "posture": 22.0, "reach": 2.0, "arc": 90.0}]},
+				"hits": [{"t": 0.68, "dmg": 12.0, "posture": 22.0, "reach": 2.0, "arc": 90.0}]},
 		],
 	},
 	"pylypko": {
 		"name": "Джура Пилипко", "model": "res://assets/kaykit/Rogue_Hooded.glb", "weapon": "res://assets/kaykit/Skeleton_Blade.gltf",
 		"scale": 0.9, "hide": ["Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], "skeleton": false,
 		"ghost": true, "boss": true, "superarmor": true, "marks": 2,
-		"hp": 300.0, "posture": 160.0, "regen": 22.0, "guard": 0.6, "speed": 4.0, "aggro": 40.0, "reward": 300,
+		"hp": 300.0, "posture": 160.0, "regen": 22.0, "guard": 0.5, "speed": 4.0, "aggro": 40.0, "reward": 300, "tempo": 1.15,
 		"radius": 0.45, "height": 1.95, "cooldown": [0.3, 0.9], "walk": "Running_A", "walk_speed": 0.9,
 		"attacks": [
 			{"name": "випад", "min": 0.0, "max": 7.0, "total": 1.35, "kind": "thrust", "lunge": [0.42, 0.66, 17.0],
@@ -58,10 +58,10 @@ const DEFS := {
 			{"name": "триудар", "min": 0.0, "max": 3.0, "total": 2.1, "kind": "normal", "lunge": [0.35, 1.35, 3.0],
 				"anims": [[0.0, "1H_Melee_Attack_Slice_Diagonal", 0.5], [0.55, "1H_Melee_Attack_Slice_Horizontal", 0.85], [0.9, "1H_Melee_Attack_Chop", 1.4]],
 				"hits": [{"t": 0.5, "dmg": 14.0, "posture": 20.0, "reach": 2.7, "arc": 120.0}, {"t": 0.85, "dmg": 14.0, "posture": 20.0, "reach": 2.7, "arc": 120.0}, {"t": 1.4, "dmg": 24.0, "posture": 35.0, "reach": 2.8, "arc": 100.0}]},
-			{"name": "розворот", "min": 0.0, "max": 3.4, "total": 2.0, "kind": "perilous",
+			{"name": "розворот", "min": 0.0, "max": 3.4, "total": 2.0, "kind": "perilous", "weight": 0.3,
 				"anims": [[0.0, "2H_Melee_Attack_Spin", 1.0]],
 				"hits": [{"t": 1.0, "dmg": 30.0, "posture": 30.0, "reach": 3.4, "arc": 360.0}]},
-			{"name": "стрибок", "min": 4.5, "max": 13.0, "total": 2.1, "kind": "perilous", "leap": [0.6, 1.2],
+			{"name": "стрибок", "min": 4.5, "max": 13.0, "total": 2.1, "kind": "perilous", "weight": 0.5, "leap": [0.6, 1.2],
 				"anims": [[0.0, "2H_Melee_Attack_Chop", 1.2]],
 				"hits": [{"t": 1.2, "dmg": 34.0, "posture": 35.0, "reach": 3.3, "arc": 360.0}]},
 		],
@@ -96,6 +96,9 @@ var leap_to := Vector3.ZERO
 var leap_started := false
 var strafe_dir := 1.0
 var blocks_in_row := 0
+var tempo := 1.0           # >1 — повільніші замахи, легше прочитати
+var perilous_cd := 0.0
+var last_perilous := false
 var counter_next := false
 
 var visual: Node3D
@@ -119,6 +122,7 @@ func _ready() -> void:
 	max_hp = def["hp"]
 	hp = max_hp
 	max_posture = def["posture"]
+	tempo = def.get("tempo", 1.0)
 	add_to_group("enemies")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
@@ -177,6 +181,7 @@ func _physics_process(delta: float) -> void:
 		return
 	state_t += delta
 	attack_cd -= delta
+	perilous_cd -= delta
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -185,7 +190,7 @@ func _physics_process(delta: float) -> void:
 	var player: Player = Game.player
 	var to_p := U.flat(player.global_position - global_position)
 	var dist := to_p.length()
-	danger.visible = state == S.ATTACK and cur["kind"] == "perilous" and state_t < float(cur["hits"][0]["t"])
+	danger.visible = state == S.ATTACK and cur["kind"] == "perilous" and at() < float(cur["hits"][0]["t"])
 
 	match state:
 		S.IDLE:
@@ -264,7 +269,7 @@ func _physics_process(delta: float) -> void:
 					_set_state(S.CHASE)
 
 	_regen_posture(delta)
-	var airborne := state == S.ATTACK and cur.has("leap") and leap_started and state_t < float(cur["leap"][1])
+	var airborne := state == S.ATTACK and cur.has("leap") and leap_started and at() < float(cur["leap"][1])
 	if not airborne:
 		move_and_slide()
 
@@ -278,12 +283,28 @@ func _regen_posture(delta: float) -> void:
 
 func _pick_attack(dist: float) -> Dictionary:
 	var options: Array = []
-	for a in def["attacks"]:
-		if dist >= float(a["min"]) and dist <= float(a["max"]):
-			options.append(a)
+	var total := 0.0
+	for at_def in def["attacks"]:
+		if dist < float(at_def["min"]) or dist > float(at_def["max"]):
+			continue
+		# червоні удари — рідко і ніколи двічі поспіль
+		if at_def["kind"] == "perilous" and (last_perilous or perilous_cd > 0.0):
+			continue
+		options.append(at_def)
+		total += float(at_def.get("weight", 1.0))
 	if options.is_empty():
 		return {}
-	return options.pick_random()
+	var r := randf() * total
+	for o in options:
+		r -= float(o.get("weight", 1.0))
+		if r <= 0.0:
+			return o
+	return options[-1]
+
+
+## Час атаки з урахуванням темпу (замахи повільніші за анімацію в tempo разів).
+func at() -> float:
+	return state_t / tempo
 
 
 func _start_attack(a: Dictionary) -> void:
@@ -297,26 +318,30 @@ func _start_attack(a: Dictionary) -> void:
 		anims_done.append(false)
 	leap_started = false
 	strafe_dir = 1.0 if randf() < 0.5 else -1.0
+	last_perilous = a["kind"] == "perilous"
+	if last_perilous:
+		perilous_cd = 6.0
 	if a["kind"] == "perilous":
 		model.pulse(Color(1.0, 0.1, 0.05), 1.2)
 		Game.sfx("broken", global_position + Vector3(0, 1.5, 0), -10.0)
 
 
 func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
+	var t := at()
 	var first_hit: float = cur["hits"][0]["t"]
-	var speed_mul := 1.0
+	var speed_mul := 1.0 / tempo
 	# анімації серії
 	var anims: Array = cur["anims"]
 	for i in anims.size():
-		if not anims_done[i] and state_t >= float(anims[i][0]):
+		if not anims_done[i] and t >= float(anims[i][0]):
 			anims_done[i] = true
-			model.play_timed(anims[i][1], float(anims[i][2]) - state_t)
+			model.play_timed(anims[i][1], (float(anims[i][2]) - t) * tempo)
 	# у замаху стежить за гравцем — тому ухилятися треба вчасно, а не заздалегідь
-	if state_t < first_hit * 0.75:
+	if t < first_hit * 0.75:
 		_face(to_p, 8.0, delta)
 	if cur.has("lunge"):
 		var l: Array = cur["lunge"]
-		if state_t >= float(l[0]) and state_t <= float(l[1]):
+		if t >= float(l[0]) and t <= float(l[1]):
 			var v := forward() * float(l[2]) * speed_mul
 			velocity.x = v.x
 			velocity.z = v.z
@@ -326,13 +351,13 @@ func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
 		var lp: Array = cur["leap"]
 		var t0: float = lp[0]
 		var t1: float = lp[1]
-		if state_t >= t0 and not leap_started:
+		if t >= t0 and not leap_started:
 			leap_started = true
 			leap_from = global_position
 			leap_to = player.global_position - U.flat(player.global_position - global_position).normalized() * 1.0
 			leap_to.y = global_position.y
-		if leap_started and state_t < t1:
-			var p := clampf((state_t - t0) / (t1 - t0), 0.0, 1.0)
+		if leap_started and t < t1:
+			var p := clampf((t - t0) / (t1 - t0), 0.0, 1.0)
 			var pos := leap_from.lerp(leap_to, p)
 			pos.y = leap_from.y + sin(p * PI) * 3.5
 			global_position = pos
@@ -343,7 +368,7 @@ func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
 	var hits: Array = cur["hits"]
 	for i in hits.size():
 		var h: Dictionary = hits[i]
-		if not hits_done[i] and state_t >= float(h["t"]):
+		if not hits_done[i] and t >= float(h["t"]):
 			hits_done[i] = true
 			if cur.has("leap"):
 				player.shake = maxf(player.shake, 0.5)
@@ -367,7 +392,7 @@ func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
 							state_time = 1.0
 							model.play("Hit_B", 0.05, 0.8, true)
 						return
-	if state_t >= float(cur["total"]):
+	if t >= float(cur["total"]):
 		var cd: Array = def["cooldown"]
 		attack_cd = randf_range(cd[0], cd[1]) * (0.5 if phase == 2 else 1.0)
 		_set_state(S.RECOVER)
@@ -431,7 +456,7 @@ func take_shot() -> void:
 		return
 	active = true
 	model.pulse(Color(1.0, 0.6, 0.2), 1.0)
-	if state == S.ATTACK and cur.has("leap") and leap_started and state_t < float(cur["leap"][1]):
+	if state == S.ATTACK and cur.has("leap") and leap_started and at() < float(cur["leap"][1]):
 		global_position.y = leap_from.y
 		_add_posture(45.0)
 		hp = maxf(hp - 15.0, 1.0)
@@ -483,6 +508,7 @@ func finish_deathblow() -> void:
 		hp = max_hp
 		posture = 0.0
 		phase = 2
+		tempo = 1.0
 		attack_cd = 1.5
 		_set_state(S.RECOVER)
 		state_t = -1.2
@@ -520,6 +546,9 @@ func reset_enemy() -> void:
 	posture = 0.0
 	marks = def.get("marks", 1)
 	phase = 1
+	tempo = def.get("tempo", 1.0)
+	last_perilous = false
+	perilous_cd = 0.0
 	attack_cd = 0.0
 	blocks_in_row = 0
 	counter_next = false

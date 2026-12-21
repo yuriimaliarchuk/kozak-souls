@@ -7,7 +7,6 @@ extends CharacterBody3D
 
 enum S { FREE, ATTACK, GUARD, DODGE, SHOOT, HEAL, HITSTUN, BROKEN, DEATHBLOW, DEAD, REST }
 
-const MAX_HP := 100.0
 const MAX_POSTURE := 100.0
 const RUN := 5.6
 const SPRINT := 7.8
@@ -43,7 +42,11 @@ const COMBO := [
 ]
 const HEAVY := {"anim": "2H_Melee_Attack_Chop", "hit_t": 0.55, "total": 1.0, "open": 0.75, "dmg": 30.0, "posture": 32.0, "reach": 2.9, "arc": 120.0, "step": 4.5, "heavy": true}
 
-var hp := MAX_HP
+var max_hp := 100.0
+var hp := 100.0
+var lock_switch_cd := 0.0
+var cam_yaw_target := 0.0
+var cam_pitch_target := -0.38
 var posture := 0.0
 var posture_delay := 0.0
 var okovyta := 3
@@ -159,8 +162,10 @@ func _build_camera() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if lock_target == null:
-			cam_yaw -= event.relative.x * 0.003
-			cam_pitch = clampf(cam_pitch - event.relative.y * 0.003, -1.1, 0.45)
+			cam_yaw_target -= event.relative.x * Game.mouse_sens
+			cam_pitch_target = clampf(cam_pitch_target - event.relative.y * Game.mouse_sens, -1.1, 0.45)
+		elif absf(event.relative.x) > 40.0:
+			_switch_lock(signf(event.relative.x))
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
@@ -168,6 +173,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("lock_on"):
 		_toggle_lock()
+	elif event.is_action_pressed("sens_up") or event.is_action_pressed("sens_down"):
+		var k := 1.2 if event.is_action_pressed("sens_up") else 1.0 / 1.2
+		Game.mouse_sens = clampf(Game.mouse_sens * k, 0.0005, 0.008)
+		Game.pad_sens = clampf(Game.pad_sens * k, 0.8, 6.0)
+		Game.say("Чутливість камери: %d%%" % roundi(Game.mouse_sens / 0.0018 * 100.0), "info")
 
 
 func forward() -> Vector3:
@@ -224,7 +234,7 @@ func _physics_process(delta: float) -> void:
 	# постава спадає, коли козака не тиснуть; у блоці — швидше; з малим здоров'ям — повільніше
 	posture_delay -= delta
 	if posture_delay <= 0.0 and state != S.BROKEN:
-		var rate := POSTURE_REGEN * lerpf(0.45, 1.0, hp / MAX_HP)
+		var rate := POSTURE_REGEN * lerpf(0.45, 1.0, hp / max_hp)
 		if state == S.GUARD:
 			rate *= 2.0
 		posture = maxf(posture - rate * delta, 0.0)
@@ -372,7 +382,7 @@ func _melee(a: Dictionary) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var en := e as Enemy
 		if en.is_alive() and U.in_arc(global_position, forward(), en.global_position, a["reach"], a["arc"]):
-			en.take_hit(a["dmg"], a["posture"], a.has("heavy"))
+			en.take_hit(float(a["dmg"]) * Game.dmg_mult(), a["posture"], a.has("heavy"))
 			landed = true
 	if landed:
 		Game.hitstop(0.06 if a.has("heavy") else 0.04)
@@ -553,7 +563,7 @@ func _state_heal(delta: float) -> void:
 	if not hit_done and state_t >= HEAL_T:
 		hit_done = true
 		okovyta -= 1
-		hp = minf(hp + HEAL_AMOUNT, MAX_HP)
+		hp = minf(hp + HEAL_AMOUNT, max_hp)
 		model.pulse(Color(1.0, 0.7, 0.3), 0.5)
 	if state_t >= HEAL_TIME:
 		_to_free()
@@ -618,13 +628,17 @@ func respawn(pos: Vector3) -> void:
 	visual.rotation.y = 0.0
 	cam_yaw = 0.0
 	cam_pitch = -0.38
+	cam_yaw_target = 0.0
+	cam_pitch_target = -0.38
 	cam_pivot.global_position = pos + Vector3(0, 1.6, 0)
 	lock_target = null
 	_to_free()
 
 
 func refill() -> void:
-	hp = MAX_HP
+	max_hp = Game.max_hp()
+	okovyta_max = Game.flask_size()
+	hp = max_hp
 	posture = 0.0
 	okovyta = okovyta_max
 	powder = powder_max
@@ -672,6 +686,32 @@ func _toggle_lock() -> void:
 	lock_target = best
 
 
+## Перемкнути ціль ліворуч/праворуч (рух мишею або правим стіком під час захоплення).
+func _switch_lock(dir: float) -> void:
+	if lock_target == null or lock_switch_cd > 0.0:
+		return
+	lock_switch_cd = 0.35
+	var right := camera.global_transform.basis.x
+	var best: Enemy = null
+	var best_score := INF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as Enemy
+		if en == lock_target or not en.is_alive():
+			continue
+		var to := U.flat(en.global_position - global_position)
+		if to.length() > 22.0:
+			continue
+		var side := to.normalized().dot(right) - U.flat(lock_target.global_position - global_position).normalized().dot(right)
+		if side * dir <= 0.05:
+			continue
+		var score := absf(side) * 10.0 + to.length() * 0.3
+		if score < best_score:
+			best_score = score
+			best = en
+	if best:
+		lock_target = best
+
+
 func _validate_lock() -> void:
 	if lock_target and (not lock_target.is_alive() or global_position.distance_to(lock_target.global_position) > 28.0):
 		lock_target = null
@@ -715,6 +755,19 @@ func _update_camera(delta: float) -> void:
 		# у бою кадр між козаком і ворогом, щоб голова козака не закривала супротивника
 		target = target.lerp(lock_target.global_position + Vector3(0, 1.3, 0), 0.35)
 	cam_pivot.global_position = cam_pivot.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
+	var stick := Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
+	lock_switch_cd -= delta
+	if lock_target == null:
+		# правий стік: квадратична крива — точні малі рухи, швидкі великі
+		cam_yaw_target -= stick.x * absf(stick.x) * Game.pad_sens * delta
+		cam_pitch_target = clampf(cam_pitch_target - stick.y * absf(stick.y) * Game.pad_sens * 0.6 * delta, -1.1, 0.45)
+		cam_yaw = lerp_angle(cam_yaw, cam_yaw_target, 1.0 - exp(-18.0 * delta))
+		cam_pitch = lerpf(cam_pitch, cam_pitch_target, 1.0 - exp(-18.0 * delta))
+	else:
+		if absf(stick.x) > 0.8 and lock_switch_cd <= 0.0:
+			_switch_lock(signf(stick.x))
+		cam_yaw_target = cam_yaw
+		cam_pitch_target = cam_pitch
 	if lock_target:
 		var to := U.flat(lock_target.global_position - global_position)
 		if to.length() > 0.5:

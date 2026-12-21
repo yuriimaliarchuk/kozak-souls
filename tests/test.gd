@@ -24,7 +24,7 @@ func attack_into_guard(p: Player, e: Enemy, attack_idx: int, lead: float) -> voi
 	e._set_state(Enemy.S.CHASE)
 	var a: Dictionary = e.def["attacks"][attack_idx]
 	e._start_attack(a)
-	var first: float = a["hits"][0]["t"]
+	var first: float = float(a["hits"][0]["t"]) * e.tempo
 	await wait(first - lead)
 	Input.action_press("guard")
 	p._start_guard()
@@ -32,6 +32,7 @@ func attack_into_guard(p: Player, e: Enemy, attack_idx: int, lead: float) -> voi
 
 func _ready() -> void:
 	main = load("res://main.tscn").instantiate()
+	main.skip_intro = true
 	add_child(main)
 	await wait(1.5)
 	var p: Player = Game.player
@@ -42,7 +43,7 @@ func _ready() -> void:
 	# упир прокидається й б'є
 	face_each_other(p, upyr, 2.0)
 	await wait(3.0)
-	check(p.hp < Player.MAX_HP, "упир прокинувся і вдарив: hp=%.0f" % p.hp)
+	check(p.hp < p.max_hp, "упир прокинувся і вдарив: hp=%.0f" % p.hp)
 
 	# удар шаблею
 	p.refill()
@@ -61,7 +62,7 @@ func _ready() -> void:
 	upyr.posture = 0.0
 	face_each_other(p, upyr, 1.8)
 	await attack_into_guard(p, upyr, 0, 0.1)
-	check(p.hp == Player.MAX_HP, "парування: козак цілий")
+	check(p.hp == p.max_hp, "парування: козак цілий")
 	check(upyr.posture > 20.0, "парування: постава упиря зросла до %.0f" % upyr.posture)
 	Input.action_release("guard")
 	p._to_free()
@@ -73,7 +74,7 @@ func _ready() -> void:
 	upyr._set_state(Enemy.S.CHASE)
 	face_each_other(p, upyr, 1.8)
 	await attack_into_guard(p, upyr, 0, 0.6)
-	check(p.hp == Player.MAX_HP and p.posture > 15.0, "блок: здоров'я ціле, постава козака %.0f" % p.posture)
+	check(p.hp == p.max_hp and p.posture > 15.0, "блок: здоров'я ціле, постава козака %.0f" % p.posture)
 	Input.action_release("guard")
 	p._to_free()
 	await wait(1.0)
@@ -83,10 +84,27 @@ func _ready() -> void:
 	upyr._set_state(Enemy.S.CHASE)
 	face_each_other(p, upyr, 1.8)
 	await attack_into_guard(p, upyr, 2, 0.1)
-	check(p.hp < Player.MAX_HP, "червоний удар пробиває блок: hp=%.0f" % p.hp)
+	check(p.hp < p.max_hp, "червоний удар пробиває блок: hp=%.0f" % p.hp)
 	Input.action_release("guard")
 	p._to_free()
 	await wait(1.2)
+
+	# червоні удари: не поспіль і не частіше раз на 6 с
+	var cnt := 0
+	var prev := false
+	var twice := false
+	for i in 200:
+		upyr.perilous_cd = 0.0
+		var a: Dictionary = upyr._pick_attack(1.5)
+		var per: bool = a["kind"] == "perilous"
+		upyr.last_perilous = per
+		if per:
+			cnt += 1
+			if prev:
+				twice = true
+		prev = per
+	check(not twice and cnt < 50, "червоні удари рідко (%d зі 200) і не поспіль" % cnt)
+	upyr.last_perilous = false
 
 	# зламати поставу і добити
 	p.refill()
@@ -115,7 +133,7 @@ func _ready() -> void:
 	p._start_dodge((dr.global_position - p.global_position).normalized() * Vector3(1, 0, 1))
 	await wait(0.4)
 	check(dr.posture >= 30.0 or dr.can_be_deathblown(), "перехоплення: постава потопельника %.0f" % dr.posture)
-	check(p.hp == Player.MAX_HP, "перехоплення: козак цілий")
+	check(p.hp == p.max_hp, "перехоплення: козак цілий")
 	dr.take_hit(999, 0)
 	await wait(0.1)
 	p._to_free()
@@ -148,14 +166,33 @@ func _ready() -> void:
 	p.okovyta = 0
 	Game.rest_requested.emit(v2)
 	await wait(2.0)
-	check(p.hp == Player.MAX_HP and p.okovyta == 3, "відпочинок відновив усе")
+	check(p.hp == p.max_hp and p.okovyta == 3, "відпочинок відновив усе")
+	check(main.hud.menu_open, "меню ватри відкрилось")
+	Game.spokuta = 500
+	main.hud.menu_choose("hp")
+	main.hud.menu_choose("flask")
+	main.hud.menu_choose("str")
+	check(p.max_hp == 115.0 and p.okovyta_max == 4 and Game.dmg_mult() > 1.1, "прокачка: hp %.0f, ковтків %d" % [p.max_hp, p.okovyta_max])
+	check(Game.spokuta == 500 - 80 * 3, "спокуту списано: %d" % Game.spokuta)
+	main.hud.menu_choose("leave")
+	await wait(0.1)
+	check(p.state == Player.S.FREE, "встав від ватри")
 	p.hp = 40
 	Input.action_press("heal")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("heal")
 	await wait(1.3)
-	check(p.hp > 40 and p.okovyta == 2, "оковита лікує: hp=%.0f" % p.hp)
+	check(p.hp > 40 and p.okovyta == p.okovyta_max - 1, "оковита лікує: hp=%.0f" % p.hp)
+
+	# привид Омелька
+	var gh: Ghost = main.get_children().filter(func(n): return n is Ghost and n.id == "omelko")[0]
+	var sp0 := Game.spokuta
+	p.global_position = gh.global_position + Vector3(1.5, 0, 0)
+	await wait(0.2)
+	gh._talk()
+	await wait(4.2 * 4 + 0.5)
+	check(Game.talked.has("omelko") and Game.spokuta == sp0 + 60, "привид розповів і дав спокуту")
 
 	# БОС: дві позначки смертельного удару
 	for e in main.enemies:
