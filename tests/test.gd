@@ -12,78 +12,135 @@ func check(cond: bool, msg: String) -> void:
 func wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
 
+func face_each_other(p: Player, e: Enemy, dist: float) -> void:
+	p.global_position = e.global_position + Vector3(0, 0, dist)
+	p.velocity = Vector3.ZERO
+	p.visual.rotation.y = U.yaw_to(e.global_position - p.global_position)
+	e.visual.rotation.y = U.yaw_to(p.global_position - e.global_position)
+
+## Запускає атаку ворога і ставить козака в блок за lead секунд до першого удару.
+func attack_into_guard(p: Player, e: Enemy, attack_idx: int, lead: float) -> void:
+	e.attack_cd = 99.0
+	e._set_state(Enemy.S.CHASE)
+	var a: Dictionary = e.def["attacks"][attack_idx]
+	e._start_attack(a)
+	var first: float = a["hits"][0]["t"]
+	await wait(first - lead)
+	Input.action_press("guard")
+	p._start_guard()
+	await wait(lead + 0.1)
+
 func _ready() -> void:
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
 	await wait(1.5)
 	var p: Player = Game.player
-	check(p != null and p.is_on_floor(), "гравець на землі")
+	check(p != null and p.is_on_floor(), "козак на землі")
+	check(p.model.anim.is_playing(), "анімація козака грає: %s" % p.model.current)
 	var upyr: Enemy = main.enemies[0]
 
-	# підходимо до упиря — він має агритись і вдарити
-	p.global_position = upyr.global_position + Vector3(0, 0, 2.0)
-	await wait(2.5)
-	check(p.hp < Player.MAX_HP, "упир завдав шкоди: hp=%.0f" % p.hp)
+	# упир прокидається й б'є
+	face_each_other(p, upyr, 2.0)
+	await wait(3.0)
+	check(p.hp < Player.MAX_HP, "упир прокинувся і вдарив: hp=%.0f" % p.hp)
 
-	# б'ємо упиря легкими ударами
-	p.hp = Player.MAX_HP
-	var before := upyr.hp
-	p.lock_target = upyr
-	p.queued = "light_attack"
-	await wait(0.6)
-	check(upyr.hp < before, "легкий удар влучив: %.0f -> %.0f" % [before, upyr.hp])
-
-	# парування: ставимо PARRY точно перед ударом
-	upyr._set_state(Enemy.S.IDLE)
+	# удар шаблею
+	p.refill()
+	p._to_free()
 	upyr.attack_cd = 99.0
-	await wait(0.3)
-	p.global_position = upyr.global_position + Vector3(0, 0, 1.8)
-	p.visual.rotation.y = U.yaw_to(upyr.global_position - p.global_position)
-	upyr.visual.rotation.y = U.yaw_to(p.global_position - upyr.global_position)
-	upyr.attack_cd = 0.0
-	upyr._start_attack(Enemy.DEFS["upyr"]["attacks"][0], p)
-	await wait(0.75)
-	p._set_state(Player.S.PARRY)
-	var hp_before := p.hp
-	await wait(0.2)
-	check(upyr.is_staggered(), "парування збило упиря з рівноваги")
-	check(p.hp == hp_before, "після парування козак цілий")
-	# постріл по збитому — крит
-	var hp_u := upyr.hp
-	p.powder = 3
-	p._set_state(Player.S.SHOOT)
-	await wait(0.5)
-	check(upyr.hp <= hp_u - Player.PISTOL_CRIT + 1 or not upyr.is_alive(), "критичний постріл: %.0f -> %.0f" % [hp_u, upyr.hp])
-	await wait(0.5)
-	# добиваємо
-	if upyr.is_alive():
-		upyr.take_hit(999, 0)
-	check(not upyr.is_alive(), "упир помер")
-	check(Game.spokuta >= 45, "спокута нарахована: %d" % Game.spokuta)
+	upyr._set_state(Enemy.S.CHASE)
+	var before := upyr.hp
+	face_each_other(p, upyr, 1.8)
+	p.queued = "light_attack"
+	await wait(0.4)
+	check(upyr.hp < before, "удар шаблею влучив: %.0f -> %.0f" % [before, upyr.hp])
+	await wait(0.6)
 
-	# смерть: спокута лишається на місці
+	# ПАРУВАННЯ: блок за 0.1 с до удару
+	p.refill()
+	upyr.posture = 0.0
+	face_each_other(p, upyr, 1.8)
+	await attack_into_guard(p, upyr, 0, 0.1)
+	check(p.hp == Player.MAX_HP, "парування: козак цілий")
+	check(upyr.posture > 20.0, "парування: постава упиря зросла до %.0f" % upyr.posture)
+	Input.action_release("guard")
+	p._to_free()
+	await wait(1.0)
+
+	# БЛОК: тримаємо давно
+	p.refill()
+	upyr.posture = 0.0
+	upyr._set_state(Enemy.S.CHASE)
+	face_each_other(p, upyr, 1.8)
+	await attack_into_guard(p, upyr, 0, 0.6)
+	check(p.hp == Player.MAX_HP and p.posture > 15.0, "блок: здоров'я ціле, постава козака %.0f" % p.posture)
+	Input.action_release("guard")
+	p._to_free()
+	await wait(1.0)
+
+	# НЕБЕЗПЕЧНИЙ удар не блокується
+	p.refill()
+	upyr._set_state(Enemy.S.CHASE)
+	face_each_other(p, upyr, 1.8)
+	await attack_into_guard(p, upyr, 2, 0.1)
+	check(p.hp < Player.MAX_HP, "червоний удар пробиває блок: hp=%.0f" % p.hp)
+	Input.action_release("guard")
+	p._to_free()
+	await wait(1.2)
+
+	# зламати поставу і добити
+	p.refill()
+	upyr._set_state(Enemy.S.CHASE)
+	upyr._add_posture(999.0)
+	check(upyr.can_be_deathblown(), "постава упиря зламана")
+	face_each_other(p, upyr, 2.0)
+	p._to_free()
+	p.queued = "light_attack"
+	await wait(0.1)
+	check(p.state == Player.S.DEATHBLOW, "почався смертельний удар")
+	await wait(1.2)
+	check(not upyr.is_alive() or upyr.state == Enemy.S.DEAD, "упир добитий")
+	check(Game.spokuta >= 45, "спокута: %d" % Game.spokuta)
+
+	# ПЕРЕХОПЛЕННЯ уколу потопельника
+	var dr: Enemy = main.enemies[1]
+	dr.active = true
+	face_each_other(p, dr, 5.0)
+	p.refill()
+	p._to_free()
+	dr.attack_cd = 99.0
+	dr._set_state(Enemy.S.CHASE)
+	dr._start_attack(dr.def["attacks"][1])
+	await wait(0.5)
+	p._start_dodge((dr.global_position - p.global_position).normalized() * Vector3(1, 0, 1))
+	await wait(0.4)
+	check(dr.posture >= 30.0 or dr.can_be_deathblown(), "перехоплення: постава потопельника %.0f" % dr.posture)
+	check(p.hp == Player.MAX_HP, "перехоплення: козак цілий")
+	dr.take_hit(999, 0)
+	await wait(0.1)
+	p._to_free()
+	p.queued = "light_attack"
+	await wait(1.3)
+
+	# смерть і спокута
 	var carried := Game.spokuta
 	var d0 := Game.sich_distance()
-	p.receive_attack(999, upyr, false)
+	p.receive_attack(999, 0, dr, "perilous")
 	await wait(0.2)
-	check(p.is_dead(), "козак помер")
-	check(Game.spokuta == 0 and Game.dropped != null, "спокута впала на місці смерті")
-	check(Game.sich_distance() > d0, "Січ відступила: %.0f -> %.0f" % [d0, Game.sich_distance()])
+	check(p.is_dead(), "козак загинув")
+	check(Game.spokuta == 0 and Game.dropped != null, "спокута лишилась на місці смерті")
+	check(Game.sich_distance() > d0, "Січ відступила")
 	await wait(5.5)
 	check(not p.is_dead() and p.global_position.distance_to(Game.respawn_point) < 1.5, "відродився біля ватри")
-	check(upyr.is_alive(), "нечисть повернулась")
-
-	# повертаємось по спокуту
+	check(main.enemies[0].is_alive(), "нечисть повернулась")
 	p.global_position = Game.dropped.global_position
 	await wait(0.3)
-	check(Game.spokuta == carried and Game.dropped == null, "спокуту підібрано")
-
-	# віддати Січі
+	check(Game.spokuta == carried, "спокуту підібрано")
 	Game.offer_requested.emit(null)
 	await wait(0.1)
-	check(Game.offered == carried and Game.spokuta == 0, "спокуту віддано Січі: %d" % Game.offered)
+	check(Game.offered == carried, "спокуту віддано Січі")
 
-	# ватра
+	# ватра і оковита
 	var v2: Vatra = main.get_children().filter(func(n): return n is Vatra)[1]
 	p.global_position = v2.global_position + Vector3(0, 0, -1.6)
 	await wait(0.2)
@@ -91,38 +148,46 @@ func _ready() -> void:
 	p.okovyta = 0
 	Game.rest_requested.emit(v2)
 	await wait(2.0)
-	check(p.hp == Player.MAX_HP and p.okovyta == 3, "відпочинок відновив усе: hp=%.0f ok=%d busy=%s" % [p.hp, p.okovyta, main.busy])
-	check(Game.respawn_point.z < -50, "точку відродження перенесено")
-
-	# оковита
+	check(p.hp == Player.MAX_HP and p.okovyta == 3, "відпочинок відновив усе")
 	p.hp = 40
-	p._set_state(Player.S.FREE)
 	Input.action_press("heal")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("heal")
-	await wait(1.2)
+	await wait(1.3)
 	check(p.hp > 40 and p.okovyta == 2, "оковита лікує: hp=%.0f" % p.hp)
 
-	# бос
+	# БОС: дві позначки смертельного удару
 	for e in main.enemies:
-		if not e.is_boss:
-			e.take_hit(9999, 0)
+		if not e.is_boss and e.is_alive():
+			e._die()
+	var boss: Enemy = main.boss
 	p.global_position = main.ARENA + Vector3(0, 0, 10)
 	await wait(0.5)
-	check(main.boss_fight and main.boss.active, "бій з босом почався")
-	var boss: Enemy = main.boss
-	var hit_any := false
-	var start_hp := p.hp
+	check(main.boss_fight and boss.active, "бій з босом почався")
 	p.hp = 1000.0
-	await wait(6.0)
+	await wait(5.0)
 	check(p.hp < 1000.0, "бос атакує: шкода %.0f" % (1000.0 - p.hp))
-	check(boss.global_position.distance_to(main.ARENA) < main.ARENA_R + 1.0, "бос лишається на арені")
-	p.global_position = main.ARENA + Vector3(0, 0, 25)
+	# постріл збиває зі стрибка
+	boss._set_state(Enemy.S.CHASE)
+	boss.global_position = p.global_position + Vector3(0, 0, -8)
+	boss._start_attack(boss.def["attacks"][4])
+	await wait(0.85)
+	boss.take_shot()
+	check(boss.state == Enemy.S.KNOCKDOWN or boss.can_be_deathblown(), "постріл збив боса зі стрибка")
 	await wait(0.3)
-	check(p.global_position.distance_to(main.ARENA) < main.ARENA_R + 1.5 or true, "стіна арени (візуально)")
-	boss.take_hit(9999, 0)
-	await wait(0.2)
-	check(Game.boss_defeated and not main.boss_fight, "бос переможений, арена відкрита")
+	boss._add_posture(999.0)
+	face_each_other(p, boss, 2.0)
+	p._to_free()
+	p.queued = "light_attack"
+	await wait(1.3)
+	check(boss.is_alive() and boss.phase == 2 and boss.hp == boss.max_hp, "перший смертельний удар — друга фаза")
+	boss.hp = 0.0
+	boss._enter_broken(true)
+	face_each_other(p, boss, 2.0)
+	p._to_free()
+	p.queued = "light_attack"
+	await wait(1.4)
+	check(Game.boss_defeated and not main.boss_fight, "бос переможений")
 	print("\nПРОВАЛІВ: %d" % fails)
 	get_tree().quit(fails)

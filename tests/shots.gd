@@ -1,5 +1,5 @@
 extends Node
-## Скриншоти для перевірки вигляду: xvfb-run godot --rendering-driver opengl3 --path . res://tests/shots.tscn
+## Скриншоти: xvfb-run godot --rendering-driver opengl3 --path . res://tests/shots.tscn
 
 func snap(name: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -13,22 +13,46 @@ func _ready() -> void:
 	add_child(main)
 	await wait(2.0)
 	var p: Player = Game.player
-	main.hud.help_label.visible = true
+	main.hud.help_label.visible = false
 	await snap("start")
-	var up: Enemy = main.enemies[3]
-	p.global_position = up.global_position + Vector3(1, 0, 5)
-	p.cam_yaw = 0.2
-	await wait(0.2)
+	p.cam_yaw = PI - 0.4
+	p.cam_pitch = -0.15
+	p.cam_arm.spring_length = 2.2
+	await wait(0.6)
+	await snap("face")
+	p.cam_arm.spring_length = 5.6
+	var up: Enemy = main.enemies[0]
+	p.global_position = up.global_position + Vector3(0.5, 0, 2.2)
+	p.cam_yaw = 0.0
+	await wait(0.3)
 	p._toggle_lock()
-	await wait(1.6)
-	await snap("fight")
+	await wait(1.2)
+	up.attack_cd = 99
+	up._set_state(Enemy.S.CHASE)
+	up._start_attack(up.def["attacks"][0])
+	await wait(0.6)
+	await snap("windup")
+	Input.action_press("guard")
+	p._start_guard()
+	await wait(0.27)
+	await snap("deflect")
+	Input.action_release("guard")
+	await wait(1.0)
+	up._add_posture(999)
+	await wait(0.3)
+	await snap("broken")
+	var boss: Enemy = main.boss
 	for e in main.enemies:
 		if not e.is_boss:
-			e.take_hit(9999, 0)
+			e._die()
 	p.hp = 9999
-	p.global_position = main.ARENA + Vector3(0, 0, 11)
-	await wait(1.2)
+	p._to_free()
+	p.global_position = main.ARENA + Vector3(0, 0, 6)
+	await wait(1.5)
 	p._toggle_lock()
-	await wait(1.0)
+	boss.attack_cd = 99
+	boss._set_state(Enemy.S.CHASE)
+	boss._start_attack(boss.def["attacks"][3])
+	await wait(0.6)
 	await snap("boss")
 	get_tree().quit()

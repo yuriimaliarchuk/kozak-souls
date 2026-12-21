@@ -6,19 +6,26 @@ const HELP := """[H] — сховати підказки
 
 WASD — рух    Shift — біг    Миша — камера
 Tab / коліщатко — захопити ціль
-ЛКМ — легкий удар (до 3 в комбо)    ПКМ — важкий удар
-Пробіл — перекид (з місця — відскок)
-Q — парування, у такт ворожого удару
-F — пістоль (по збитому з рівноваги — критичний)
-R — оковита    E — відпочити біля ватри
-G — віддати спокуту Січі (біля ватри)
+ЛКМ — удар шаблею (комбо)    Q — важкий удар (пробиває блок)
+ПКМ (тримати) — блок. Натиснути в момент удару — ПАРУВАННЯ
+Пробіл — ухилення
+F — пістоль (збиває ворога зі стрибка)
+R — оковита    E — ватра    G — віддати спокуту Січі
 Esc — звільнити мишу
 
-Жовте світіння ворога — удар можна парувати.
-Червоне — лише ухилятися."""
+Парування не ранить, але ламає ПОСТАВУ ворога (жовта смуга).
+Повна постава або нуль здоров'я — червона позначка: ЛКМ = добити.
+Червоний «!» — удар не парується: ухиляйся.
+Випад (укол) можна перехопити: ухилення НАЗУСТРІЧ."""
 
 var hp_bar: ProgressBar
-var st_bar: ProgressBar
+var posture_l: ColorRect
+var posture_r: ColorRect
+var boss_posture_l: ColorRect
+var boss_posture_r: ColorRect
+var boss_marks: Label
+var target_posture: ColorRect
+var db_marker: Label
 var items_label: Label
 var spokuta_label: Label
 var sich_label: Label
@@ -47,7 +54,15 @@ func _ready() -> void:
 	add_child(root)
 
 	hp_bar = _bar(root, Color(0.7, 0.1, 0.08), Vector2(24, 24), Vector2(320, 16))
-	st_bar = _bar(root, Color(0.35, 0.6, 0.25), Vector2(24, 46), Vector2(280, 10))
+	# постава козака — смуга по центру внизу, росте від середини в обидва боки (як у Sekiro)
+	var pbox := Control.new()
+	pbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pbox.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	pbox.offset_top = -40
+	pbox.offset_bottom = -30
+	root.add_child(pbox)
+	posture_l = _rect(pbox)
+	posture_r = _rect(pbox)
 
 	items_label = _label(root, 20, Color(0.95, 0.9, 0.8))
 	items_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -111,12 +126,25 @@ func _ready() -> void:
 	boss_name = _label(boss_box, 20, Color(0.95, 0.9, 0.85))
 	boss_name.position = Vector2(0, 0)
 	boss_bar = _bar(boss_box, Color(0.6, 0.08, 0.06), Vector2(0, 30), Vector2(800, 14))
+	boss_marks = _label(boss_box, 22, Color(0.85, 0.1, 0.08))
+	boss_marks.position = Vector2(700, 0)
+	var bp := Control.new()
+	bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bp.position = Vector2(400, 50)
+	boss_box.add_child(bp)
+	boss_posture_l = _rect(bp)
+	boss_posture_r = _rect(bp)
 
 	lock_marker = _label(root, 22, Color(1, 1, 1))
 	lock_marker.text = "◆"
 	lock_marker.visible = false
 	target_bar = _bar(root, Color(0.7, 0.1, 0.08), Vector2.ZERO, Vector2(80, 6))
 	target_bar.visible = false
+	target_posture = _rect(root)
+	target_posture.visible = false
+	db_marker = _label(root, 34, Color(0.9, 0.05, 0.05))
+	db_marker.text = "●"
+	db_marker.visible = false
 
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
@@ -145,6 +173,28 @@ func _bar(parent: Control, col: Color, pos: Vector2, size: Vector2) -> ProgressB
 	b.add_theme_stylebox_override("background", bg)
 	parent.add_child(b)
 	return b
+
+
+func _rect(parent: Control) -> ColorRect:
+	var r := ColorRect.new()
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.color = Color(1.0, 0.75, 0.2)
+	parent.add_child(r)
+	return r
+
+
+## Смуга постави від центру (x=0) в обидва боки.
+func _posture(l: ColorRect, r: ColorRect, ratio: float, half_w: float, h: float) -> void:
+	var w := half_w * clampf(ratio, 0.0, 1.0)
+	var col := Color(1.0, 0.8, 0.25).lerp(Color(1.0, 0.15, 0.05), clampf((ratio - 0.5) * 2.0, 0.0, 1.0))
+	l.color = col
+	r.color = col
+	l.position = Vector2(-w, 0)
+	l.size = Vector2(w, h)
+	r.position = Vector2(0, 0)
+	r.size = Vector2(w, h)
+	l.visible = ratio > 0.01
+	r.visible = ratio > 0.01
 
 
 func _label(parent: Control, size: int, col: Color) -> Label:
@@ -195,8 +245,7 @@ func _process(delta: float) -> void:
 		return
 	hp_bar.max_value = Player.MAX_HP
 	hp_bar.value = p.hp
-	st_bar.max_value = Player.MAX_ST
-	st_bar.value = p.stamina
+	_posture(posture_l, posture_r, p.posture / Player.MAX_POSTURE, 220.0, 10.0)
 	var reload := "" if p.pistol_cd <= 0.0 else "  (заряджання…)"
 	items_label.text = "Оковита: %d/%d     Порох: %d/%d%s" % [p.okovyta, p.okovyta_max, p.powder, p.powder_max, reload]
 	shown_spokuta = lerpf(shown_spokuta, float(Game.spokuta), 1.0 - exp(-10.0 * delta))
@@ -219,9 +268,11 @@ func _process(delta: float) -> void:
 	if boss:
 		boss_bar.max_value = boss.max_hp
 		boss_bar.value = boss.hp
+		_posture(boss_posture_l, boss_posture_r, boss.posture / boss.max_posture, 400.0, 8.0)
+		boss_marks.text = "● ".repeat(maxi(boss.marks, 0))
 
 	# маркер захопленої цілі
-	var tgt := p.lock_target
+	var tgt: Enemy = p.lock_target
 	if tgt and not p.camera.is_position_behind(tgt.global_position):
 		var top := tgt.global_position + Vector3(0, float(tgt.def["height"]) * 0.6, 0)
 		var sp := p.camera.unproject_position(top)
@@ -232,8 +283,28 @@ func _process(delta: float) -> void:
 			target_bar.max_value = tgt.max_hp
 			target_bar.value = tgt.hp
 			target_bar.position = p.camera.unproject_position(tgt.global_position + Vector3(0, float(tgt.def["height"]) + 0.3, 0)) - Vector2(40, 0)
+			target_posture.visible = tgt.posture > 1.0
+			target_posture.color = Color(1.0, 0.8, 0.25).lerp(Color(1.0, 0.15, 0.05), tgt.posture / tgt.max_posture)
+			target_posture.size = Vector2(80.0 * tgt.posture / tgt.max_posture, 4)
+			target_posture.position = target_bar.position + Vector2(40.0 - target_posture.size.x * 0.5, 9)
 		else:
 			target_bar.visible = false
+			target_posture.visible = false
 	else:
 		lock_marker.visible = false
 		target_bar.visible = false
+		target_posture.visible = false
+
+	# червона позначка смертельного удару на найближчому зламаному ворогові
+	db_marker.visible = false
+	var best_d := 18.0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as Enemy
+		if en.can_be_deathblown() and not p.camera.is_position_behind(en.global_position):
+			var d := p.global_position.distance_to(en.global_position)
+			if d < best_d:
+				best_d = d
+				db_marker.visible = true
+				var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.012) * 0.15
+				db_marker.scale = Vector2.ONE * pulse
+				db_marker.position = p.camera.unproject_position(en.global_position + Vector3(0, float(en.def["height"]) * 0.6, 0)) - Vector2(12, 24)

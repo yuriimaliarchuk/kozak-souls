@@ -1,49 +1,69 @@
 class_name Enemy
 extends CharacterBody3D
-## Нечисть і боси. Поведінка задається словником-описом (див. DEFS).
-## Атака: windup (телеграф) → удари в моменти hits[].t → відновлення до total.
-## Жовте світіння = удар можна парувати, червоне = лише ухилятися.
+## Нечисть і боси з поставою в дусі Sekiro.
+## Атака: anims [[старт, анімація, момент удару]] + hits [{t, dmg, posture, reach, arc}].
+## kind атаки: "normal" — парується; "thrust" — парується або перехоплюється перекидом назустріч;
+## "perilous" — червоний спалах і «!», лише ухилятися.
+## Постава росте від парувань і ударів; повна постава або нуль здоров'я → смертельний удар (ЛКМ поруч).
 
-enum S { IDLE, CHASE, ATTACK, RECOVER, STAGGER, DEAD, RETURN }
+enum S { IDLE, AWAKEN, CHASE, ATTACK, RECOVER, GUARD_HIT, FLINCH, BROKEN, DEATHBLOWN, KNOCKDOWN, DEAD, RETURN }
 
 const GRAVITY := 22.0
 
 const DEFS := {
 	"upyr": {
-		"name": "Упир", "hp": 90.0, "poise": 45.0, "speed": 2.4, "aggro": 13.0, "reward": 45,
-		"color": Color(0.32, 0.38, 0.3), "eye": Color(1.0, 0.25, 0.1), "height": 2.1, "radius": 0.5,
-		"weapon": "claws", "cooldown": [0.8, 1.6],
+		"name": "Упир", "model": "res://assets/kaykit/Skeleton_Warrior.glb", "weapon": "res://assets/kaykit/Skeleton_Axe.gltf",
+		"scale": 1.0, "hide": [], "skeleton": true, "superarmor": true,
+		"hp": 90.0, "posture": 70.0, "regen": 16.0, "guard": 0.0, "speed": 2.4, "aggro": 13.0, "reward": 45,
+		"radius": 0.5, "height": 2.1, "cooldown": [0.9, 1.7], "walk": "Walking_D_Skeletons", "walk_speed": 1.3,
 		"attacks": [
-			{"name": "удар лапою", "min": 0.0, "max": 2.6, "windup": 0.85, "total": 1.6, "parryable": true, "anim": "overhead",
-				"lunge": [0.65, 0.9, 3.5], "hits": [{"t": 0.85, "dmg": 26.0, "reach": 2.6, "arc": 100.0}]},
-			{"name": "дві лапи", "min": 0.0, "max": 2.4, "windup": 0.7, "total": 1.9, "parryable": true, "anim": "sweep",
-				"lunge": [0.5, 1.2, 2.0], "hits": [{"t": 0.7, "dmg": 16.0, "reach": 2.4, "arc": 110.0}, {"t": 1.15, "dmg": 16.0, "reach": 2.4, "arc": 110.0}]},
+			{"name": "рубка", "min": 0.0, "max": 2.6, "total": 1.6, "kind": "normal", "lunge": [0.55, 0.85, 3.0],
+				"anims": [[0.0, "1H_Melee_Attack_Chop", 0.85]],
+				"hits": [{"t": 0.85, "dmg": 24.0, "posture": 28.0, "reach": 2.6, "arc": 100.0}]},
+			{"name": "два помахи", "min": 0.0, "max": 2.5, "total": 1.85, "kind": "normal", "lunge": [0.45, 1.15, 2.0],
+				"anims": [[0.0, "1H_Melee_Attack_Slice_Diagonal", 0.65], [0.75, "1H_Melee_Attack_Slice_Horizontal", 1.1]],
+				"hits": [{"t": 0.65, "dmg": 15.0, "posture": 18.0, "reach": 2.5, "arc": 110.0}, {"t": 1.1, "dmg": 15.0, "posture": 18.0, "reach": 2.5, "arc": 120.0}]},
+			{"name": "розмах", "min": 0.0, "max": 2.8, "total": 1.9, "kind": "perilous",
+				"anims": [[0.0, "2H_Melee_Attack_Slice", 1.0]],
+				"hits": [{"t": 1.0, "dmg": 30.0, "posture": 30.0, "reach": 2.9, "arc": 170.0}]},
 		],
 	},
 	"drowner": {
-		"name": "Потопельник", "hp": 40.0, "poise": 15.0, "speed": 4.6, "aggro": 11.0, "reward": 20,
-		"color": Color(0.22, 0.32, 0.36), "eye": Color(0.5, 0.9, 1.0), "height": 1.75, "radius": 0.38,
-		"weapon": "claws", "cooldown": [0.5, 1.2],
+		"name": "Потопельник", "model": "res://assets/kaykit/Skeleton_Minion.glb", "weapon": "res://assets/kaykit/Skeleton_Blade.gltf",
+		"scale": 0.85, "hide": [], "skeleton": true, "superarmor": false,
+		"hp": 40.0, "posture": 35.0, "regen": 14.0, "guard": 0.0, "speed": 4.6, "aggro": 11.0, "reward": 20,
+		"radius": 0.38, "height": 1.8, "cooldown": [0.5, 1.2], "walk": "Running_C", "walk_speed": 1.0,
 		"attacks": [
-			{"name": "шкряб", "min": 0.0, "max": 2.2, "windup": 0.4, "total": 0.95, "parryable": true, "anim": "sweep",
-				"lunge": [0.3, 0.45, 5.0], "hits": [{"t": 0.4, "dmg": 11.0, "reach": 2.1, "arc": 100.0}]},
-			{"name": "стрибок з води", "min": 3.0, "max": 7.0, "windup": 0.55, "total": 1.3, "parryable": false, "anim": "thrust",
-				"lunge": [0.45, 0.75, 14.0], "hits": [{"t": 0.7, "dmg": 15.0, "reach": 2.0, "arc": 90.0}]},
+			{"name": "шкряб", "min": 0.0, "max": 2.2, "total": 0.95, "kind": "normal", "lunge": [0.25, 0.42, 5.0],
+				"anims": [[0.0, "1H_Melee_Attack_Slice_Horizontal", 0.42]],
+				"hits": [{"t": 0.42, "dmg": 10.0, "posture": 14.0, "reach": 2.1, "arc": 110.0}]},
+			{"name": "стрибок з води", "min": 3.0, "max": 7.0, "total": 1.3, "kind": "thrust", "lunge": [0.42, 0.72, 14.0],
+				"anims": [[0.0, "1H_Melee_Attack_Stab", 0.68]],
+				"hits": [{"t": 0.68, "dmg": 15.0, "posture": 22.0, "reach": 2.0, "arc": 90.0}]},
 		],
 	},
 	"pylypko": {
-		"name": "Джура Пилипко", "hp": 560.0, "poise": 150.0, "speed": 3.8, "aggro": 40.0, "reward": 300,
-		"color": Color(0.2, 0.25, 0.45), "eye": Color(0.55, 0.8, 1.0), "height": 1.95, "radius": 0.45,
-		"weapon": "sabre", "cooldown": [0.25, 0.8], "boss": true,
+		"name": "Джура Пилипко", "model": "res://assets/kaykit/Rogue_Hooded.glb", "weapon": "res://assets/kaykit/Skeleton_Blade.gltf",
+		"scale": 0.9, "hide": ["Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], "skeleton": false,
+		"ghost": true, "boss": true, "superarmor": true, "marks": 2,
+		"hp": 300.0, "posture": 160.0, "regen": 22.0, "guard": 0.6, "speed": 4.0, "aggro": 40.0, "reward": 300,
+		"radius": 0.45, "height": 1.95, "cooldown": [0.3, 0.9], "walk": "Running_A", "walk_speed": 0.9,
 		"attacks": [
-			{"name": "випад", "min": 0.0, "max": 7.0, "windup": 0.6, "total": 1.35, "parryable": true, "anim": "thrust",
-				"lunge": [0.45, 0.68, 17.0], "hits": [{"t": 0.62, "dmg": 22.0, "reach": 2.5, "arc": 70.0}]},
-			{"name": "подвійний удар", "min": 0.0, "max": 3.2, "windup": 0.6, "total": 1.75, "parryable": true, "anim": "sweep",
-				"lunge": [0.45, 1.05, 4.0], "hits": [{"t": 0.6, "dmg": 18.0, "reach": 2.7, "arc": 120.0}, {"t": 1.0, "dmg": 18.0, "reach": 2.7, "arc": 120.0}]},
-			{"name": "розворот", "min": 0.0, "max": 3.4, "windup": 0.95, "total": 1.9, "parryable": false, "anim": "spin",
-				"hits": [{"t": 0.95, "dmg": 30.0, "reach": 3.4, "arc": 360.0}]},
-			{"name": "стрибок", "min": 4.5, "max": 13.0, "windup": 0.6, "total": 2.1, "parryable": false, "anim": "overhead",
-				"leap": [0.6, 1.2], "hits": [{"t": 1.2, "dmg": 34.0, "reach": 3.3, "arc": 360.0}]},
+			{"name": "випад", "min": 0.0, "max": 7.0, "total": 1.35, "kind": "thrust", "lunge": [0.42, 0.66, 17.0],
+				"anims": [[0.0, "1H_Melee_Attack_Stab", 0.62]],
+				"hits": [{"t": 0.62, "dmg": 22.0, "posture": 30.0, "reach": 2.5, "arc": 70.0}]},
+			{"name": "подвійний удар", "min": 0.0, "max": 3.2, "total": 1.6, "kind": "normal", "lunge": [0.4, 1.0, 4.0],
+				"anims": [[0.0, "1H_Melee_Attack_Slice_Diagonal", 0.55], [0.6, "1H_Melee_Attack_Slice_Horizontal", 0.95]],
+				"hits": [{"t": 0.55, "dmg": 16.0, "posture": 22.0, "reach": 2.7, "arc": 120.0}, {"t": 0.95, "dmg": 16.0, "posture": 22.0, "reach": 2.7, "arc": 120.0}]},
+			{"name": "триудар", "min": 0.0, "max": 3.0, "total": 2.1, "kind": "normal", "lunge": [0.35, 1.35, 3.0],
+				"anims": [[0.0, "1H_Melee_Attack_Slice_Diagonal", 0.5], [0.55, "1H_Melee_Attack_Slice_Horizontal", 0.85], [0.9, "1H_Melee_Attack_Chop", 1.4]],
+				"hits": [{"t": 0.5, "dmg": 14.0, "posture": 20.0, "reach": 2.7, "arc": 120.0}, {"t": 0.85, "dmg": 14.0, "posture": 20.0, "reach": 2.7, "arc": 120.0}, {"t": 1.4, "dmg": 24.0, "posture": 35.0, "reach": 2.8, "arc": 100.0}]},
+			{"name": "розворот", "min": 0.0, "max": 3.4, "total": 2.0, "kind": "perilous",
+				"anims": [[0.0, "2H_Melee_Attack_Spin", 1.0]],
+				"hits": [{"t": 1.0, "dmg": 30.0, "posture": 30.0, "reach": 3.4, "arc": 360.0}]},
+			{"name": "стрибок", "min": 4.5, "max": 13.0, "total": 2.1, "kind": "perilous", "leap": [0.6, 1.2],
+				"anims": [[0.0, "2H_Melee_Attack_Chop", 1.2]],
+				"hits": [{"t": 1.2, "dmg": 34.0, "posture": 35.0, "reach": 3.3, "arc": 360.0}]},
 		],
 	},
 }
@@ -54,31 +74,33 @@ var kind := "upyr"
 var def: Dictionary
 var max_hp := 100.0
 var hp := 100.0
-var max_poise := 40.0
-var poise := 40.0
+var max_posture := 70.0
+var posture := 0.0
+var posture_delay := 0.0
 var home := Vector3.ZERO
 var home_yaw := 0.0
 var is_boss := false
-var active := true          # бос «спить», доки гравець не увійде на арену
+var active := true
+var marks := 1            # скільки смертельних ударів потрібно (бос — 2)
+var phase := 1
 
 var state: int = S.IDLE
 var state_t := 0.0
 var cur: Dictionary = {}
 var hits_done: Array[bool] = []
+var anims_done: Array[bool] = []
 var attack_cd := 0.0
-var stagger_time := 0.0
+var state_time := 0.0
 var leap_from := Vector3.ZERO
 var leap_to := Vector3.ZERO
 var leap_started := false
 var strafe_dir := 1.0
+var blocks_in_row := 0
+var counter_next := false
 
 var visual: Node3D
-var weapon_pivot: Node3D
-var body_mat: StandardMaterial3D
-var eye_mat: StandardMaterial3D
-var weapon_mat: StandardMaterial3D
-var flash := 0.0
-var col_shape: CollisionShape3D
+var model: CharModel
+var danger: Label3D
 
 
 func setup(p_kind: String, pos: Vector3, yaw: float = 0.0) -> Enemy:
@@ -93,54 +115,45 @@ func _ready() -> void:
 	def = DEFS[kind]
 	is_boss = def.get("boss", false)
 	active = not is_boss
+	marks = def.get("marks", 1)
 	max_hp = def["hp"]
 	hp = max_hp
-	max_poise = def["poise"]
-	poise = max_poise
+	max_posture = def["posture"]
 	add_to_group("enemies")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
-	col_shape = CollisionShape3D.new()
+	var cs := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = def["radius"]
 	shape.height = def["height"]
-	col_shape.shape = shape
-	col_shape.position.y = float(def["height"]) * 0.5
-	add_child(col_shape)
-	_build_visual()
-	visual.rotation.y = home_yaw
+	cs.shape = shape
+	cs.position.y = float(def["height"]) * 0.5
+	add_child(cs)
 
-
-func _build_visual() -> void:
 	visual = Node3D.new()
+	visual.rotation.y = home_yaw
 	add_child(visual)
-	var h: float = def["height"]
-	var r: float = def["radius"]
-	body_mat = U.mat(def["color"])
-	eye_mat = U.mat(Color.BLACK, def["eye"], 3.0)
-	weapon_mat = U.mat(Color(0.2, 0.2, 0.2), Color(1, 0.8, 0.2), 0.0)
-	U.mesh(visual, U.capsule(r, h * 0.78), body_mat, Vector3(0, h * 0.42, 0))
-	U.mesh(visual, U.sphere(r * 0.6), body_mat, Vector3(0, h * 0.86, -0.05))
-	U.mesh(visual, U.sphere(0.05), eye_mat, Vector3(-0.1, h * 0.88, -r * 0.55))
-	U.mesh(visual, U.sphere(0.05), eye_mat, Vector3(0.1, h * 0.88, -r * 0.55))
+	model = CharModel.new().setup(def["model"], def["scale"], def["hide"], def["weapon"], "", def.get("ghost", false))
+	visual.add_child(model)
 
-	weapon_pivot = Node3D.new()
-	weapon_pivot.position = Vector3(r * 0.9, h * 0.62, 0)
-	visual.add_child(weapon_pivot)
-	if def["weapon"] == "sabre":
-		weapon_mat.albedo_color = Color(0.7, 0.75, 0.8)
-		weapon_mat.metallic = 0.7
-		weapon_mat.roughness = 0.3
-		U.mesh(weapon_pivot, U.box(Vector3(0.03, 0.08, 1.05)), weapon_mat, Vector3(0, 0, -0.62))
-		# жупан і пояс як у козака, але вицвілі — він уже не живий
-		U.mesh(visual, U.cylinder(r + 0.02, r + 0.02, 0.14), U.mat(Color(0.45, 0.1, 0.1)), Vector3(0, h * 0.45, 0))
-		U.mesh(visual, U.box(Vector3(0.05, 0.05, 0.26)), U.mat(Color(0.1, 0.1, 0.1)), Vector3(0, h * 0.86 + r * 0.6, 0.06), Vector3(-30, 0, 0))
+	danger = Label3D.new()
+	danger.text = "!"
+	danger.font_size = 160
+	danger.outline_size = 24
+	danger.modulate = Color(1.0, 0.15, 0.1)
+	danger.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	danger.no_depth_test = true
+	danger.position.y = float(def["height"]) + 0.6
+	danger.visible = false
+	add_child(danger)
+	_idle_pose()
+
+
+func _idle_pose() -> void:
+	if def["skeleton"]:
+		model.play("Skeleton_Inactive_Standing_Pose", 0.0)
 	else:
-		# довгі пазурі
-		weapon_mat.albedo_color = Color(0.15, 0.13, 0.1)
-		U.mesh(weapon_pivot, U.box(Vector3(0.14, 0.14, 0.75)), body_mat, Vector3(0, 0, -0.35))
-		for i in 3:
-			U.mesh(weapon_pivot, U.box(Vector3(0.03, 0.03, 0.35)), weapon_mat, Vector3(-0.05 + i * 0.05, 0, -0.85))
+		model.play("Idle", 0.2)
 
 
 func is_alive() -> bool:
@@ -148,7 +161,11 @@ func is_alive() -> bool:
 
 
 func is_staggered() -> bool:
-	return state == S.STAGGER
+	return state == S.BROKEN
+
+
+func can_be_deathblown() -> bool:
+	return state == S.BROKEN
 
 
 func forward() -> Vector3:
@@ -168,11 +185,21 @@ func _physics_process(delta: float) -> void:
 	var player: Player = Game.player
 	var to_p := U.flat(player.global_position - global_position)
 	var dist := to_p.length()
+	danger.visible = state == S.ATTACK and cur["kind"] == "perilous" and state_t < float(cur["hits"][0]["t"])
 
 	match state:
 		S.IDLE:
 			_brake(delta)
 			if active and not player.is_dead() and dist < float(def["aggro"]):
+				if def["skeleton"] and model.current == "Skeleton_Inactive_Standing_Pose":
+					_set_state(S.AWAKEN)
+					model.play("Skeletons_Awaken_Standing", 0.05, 1.3)
+				else:
+					_set_state(S.CHASE)
+		S.AWAKEN:
+			_brake(delta)
+			_face(to_p, 4.0, delta)
+			if state_t > 0.8:
 				_set_state(S.CHASE)
 		S.CHASE:
 			if player.is_dead() or (not is_boss and global_position.distance_to(home) > 30.0):
@@ -181,39 +208,72 @@ func _physics_process(delta: float) -> void:
 				_face(to_p, 6.0, delta)
 				var choice := _pick_attack(dist) if attack_cd <= 0.0 else {}
 				if not choice.is_empty():
-					_start_attack(choice, player)
-				elif dist > 2.0:
-					var spd := float(def["speed"])
-					_move(to_p.normalized() * spd, delta)
+					_start_attack(choice)
+				elif dist > 2.2:
+					_move(to_p.normalized() * float(def["speed"]) * (1.2 if phase == 2 else 1.0), delta)
+					model.play(def["walk"], 0.2, def["walk_speed"])
 				else:
-					# близько, але атака на перезарядці — обходить по колу
+					# поруч, але атака ще не готова — обходить по колу
 					var side := to_p.normalized().cross(Vector3.UP) * strafe_dir
-					_move(side * float(def["speed"]) * 0.4, delta)
+					_move(side * float(def["speed"]) * 0.35, delta)
+					if is_boss:
+						model.play("Running_Strafe_Left" if strafe_dir > 0.0 else "Running_Strafe_Right", 0.2, 0.6)
+					else:
+						model.play(def["walk"], 0.2, def["walk_speed"] * 0.6)
 		S.ATTACK:
 			_run_attack(delta, player, to_p)
 		S.RECOVER:
 			_brake(delta)
+			_face(to_p, 3.0, delta)
 			if state_t > 0.3:
 				_set_state(S.CHASE)
-		S.STAGGER:
+		S.GUARD_HIT, S.FLINCH:
 			_brake(delta)
-			if state_t >= stagger_time:
+			if state_t >= state_time:
+				if counter_next:
+					counter_next = false
+					attack_cd = 0.0
+					var c := _pick_attack(dist)
+					if not c.is_empty():
+						_start_attack(c)
+						return
 				_set_state(S.CHASE)
+		S.BROKEN:
+			_brake(delta)
+			if hp > 0.0 and state_t >= state_time:
+				posture = max_posture * 0.4
+				_set_state(S.CHASE)
+		S.KNOCKDOWN:
+			_brake(delta)
+			if state_t >= state_time:
+				_set_state(S.CHASE)
+		S.DEATHBLOWN:
+			_brake(delta)
 		S.RETURN:
 			var to_home := U.flat(home - global_position)
 			if to_home.length() < 0.8:
 				hp = max_hp
-				poise = max_poise
+				posture = 0.0
 				_set_state(S.IDLE)
+				model.play("Idle_Combat" if def["skeleton"] else "Idle", 0.3)
 			else:
 				_face(to_home, 6.0, delta)
 				_move(to_home.normalized() * float(def["speed"]), delta)
+				model.play(def["walk"], 0.2, def["walk_speed"])
 				if active and not player.is_dead() and dist < float(def["aggro"]) * 0.6:
 					_set_state(S.CHASE)
 
-	if not (state == S.ATTACK and cur.has("leap") and leap_started and state_t < float(cur["leap"][1])):
+	_regen_posture(delta)
+	var airborne := state == S.ATTACK and cur.has("leap") and leap_started and state_t < float(cur["leap"][1])
+	if not airborne:
 		move_and_slide()
-	_update_visual(delta)
+
+
+func _regen_posture(delta: float) -> void:
+	posture_delay -= delta
+	if posture_delay <= 0.0 and state != S.BROKEN and state != S.DEATHBLOWN:
+		# що менше здоров'я, то повільніше відновлюється постава — як у Sekiro
+		posture = maxf(posture - float(def["regen"]) * lerpf(0.25, 1.0, hp / max_hp) * delta, 0.0)
 
 
 func _pick_attack(dist: float) -> Dictionary:
@@ -226,25 +286,38 @@ func _pick_attack(dist: float) -> Dictionary:
 	return options.pick_random()
 
 
-func _start_attack(a: Dictionary, player: Player) -> void:
+func _start_attack(a: Dictionary) -> void:
 	_set_state(S.ATTACK)
 	cur = a
 	hits_done.clear()
 	for h in a["hits"]:
 		hits_done.append(false)
+	anims_done.clear()
+	for an in a["anims"]:
+		anims_done.append(false)
 	leap_started = false
 	strafe_dir = 1.0 if randf() < 0.5 else -1.0
+	if a["kind"] == "perilous":
+		model.pulse(Color(1.0, 0.1, 0.05), 1.2)
+		Game.sfx("broken", global_position + Vector3(0, 1.5, 0), -10.0)
 
 
 func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
-	var windup: float = cur["windup"]
-	# у замаху стежить за гравцем — тому від удару треба ухилятися вчасно, а не заздалегідь
-	if state_t < windup * 0.75:
+	var first_hit: float = cur["hits"][0]["t"]
+	var speed_mul := 1.0
+	# анімації серії
+	var anims: Array = cur["anims"]
+	for i in anims.size():
+		if not anims_done[i] and state_t >= float(anims[i][0]):
+			anims_done[i] = true
+			model.play_timed(anims[i][1], float(anims[i][2]) - state_t)
+	# у замаху стежить за гравцем — тому ухилятися треба вчасно, а не заздалегідь
+	if state_t < first_hit * 0.75:
 		_face(to_p, 8.0, delta)
 	if cur.has("lunge"):
 		var l: Array = cur["lunge"]
 		if state_t >= float(l[0]) and state_t <= float(l[1]):
-			var v := forward() * float(l[2])
+			var v := forward() * float(l[2]) * speed_mul
 			velocity.x = v.x
 			velocity.z = v.z
 		else:
@@ -273,47 +346,151 @@ func _run_attack(delta: float, player: Player, to_p: Vector3) -> void:
 		if not hits_done[i] and state_t >= float(h["t"]):
 			hits_done[i] = true
 			if cur.has("leap"):
-				Game.player.shake = maxf(Game.player.shake, 0.5)
+				player.shake = maxf(player.shake, 0.5)
 			if U.in_arc(global_position, forward(), player.global_position, h["reach"], h["arc"]):
-				var res := player.receive_attack(h["dmg"], self, cur["parryable"])
-				if res == "parried":
-					_enter_stagger(1.8)
-					return
+				var res := player.receive_attack(h["dmg"], h["posture"], self, cur["kind"])
+				match res:
+					"deflect":
+						_add_posture(float(h["posture"]))
+						if state == S.BROKEN:
+							return
+						# останній удар серії, який спарирували, відкидає ворога
+						if i == hits.size() - 1:
+							_set_state(S.FLINCH)
+							state_time = 0.45
+							model.play("Block_Hit", 0.05, 1.5, true)
+							return
+					"mikiri":
+						_add_posture(50.0)
+						if state != S.BROKEN:
+							_set_state(S.FLINCH)
+							state_time = 1.0
+							model.play("Hit_B", 0.05, 0.8, true)
+						return
 	if state_t >= float(cur["total"]):
 		var cd: Array = def["cooldown"]
-		attack_cd = randf_range(cd[0], cd[1])
-		if is_boss and hp < max_hp * 0.5:
-			attack_cd *= 0.6
+		attack_cd = randf_range(cd[0], cd[1]) * (0.5 if phase == 2 else 1.0)
 		_set_state(S.RECOVER)
 
 
-func take_hit(dmg: float, poise_dmg: float) -> void:
-	if not is_alive():
+## Удар козака. heavy пробиває блок.
+func take_hit(dmg: float, posture_dmg: float, heavy: bool = false) -> void:
+	if not is_alive() or state == S.DEATHBLOWN:
 		return
-	if state == S.STAGGER:
-		dmg *= 1.5
-	hp -= dmg
-	poise -= poise_dmg
-	flash = 0.15
-	if hp <= 0.0:
-		_die()
-		return
-	if poise <= 0.0:
-		poise = max_poise
-		_enter_stagger(1.1)
-	elif state == S.IDLE or state == S.RETURN:
+	if state == S.IDLE or state == S.RETURN or state == S.AWAKEN:
 		active = true
+	# блок (бос): здоров'я ціле, постава росте; після кількох блоків — контратака
+	var can_guard := state in [S.IDLE, S.CHASE, S.RECOVER, S.GUARD_HIT, S.RETURN]
+	if can_guard and randf() < float(def["guard"]):
+		var spark := global_position + forward() * 0.6 + Vector3(0, 1.3, 0)
+		if heavy:
+			_add_posture(posture_dmg * 1.5)
+			Game.sfx("block", spark)
+			Game.sparks(spark, Color(0.9, 0.6, 0.4), 14)
+			if state != S.BROKEN:
+				_set_state(S.FLINCH)
+				state_time = 0.7
+				model.play("Hit_B", 0.05, 1.2, true)
+			return
+		_add_posture(posture_dmg * 0.7)
+		Game.sfx("deflect" if randf() < 0.4 else "block", spark, -3.0)
+		Game.sparks(spark, Color(1.0, 0.75, 0.35), 18)
+		if state != S.BROKEN:
+			blocks_in_row += 1
+			_set_state(S.GUARD_HIT)
+			state_time = 0.3
+			model.play("Block_Hit", 0.04, 2.0, true)
+			if blocks_in_row >= 3:
+				blocks_in_row = 0
+				counter_next = true
+		return
+	blocks_in_row = 0
+	if state == S.BROKEN:
+		dmg *= 1.5
+	hp = maxf(hp - dmg, 0.0)
+	model.pulse(Color.WHITE, 0.9)
+	Game.sfx("hit", global_position + Vector3(0, 1, 0), -2.0)
+	if hp <= 0.0:
+		_enter_broken(true)
+		return
+	_add_posture(posture_dmg * 0.5)
+	if state == S.BROKEN:
+		return
+	var armored: bool = def["superarmor"] and state == S.ATTACK
+	if not armored and state != S.KNOCKDOWN:
+		_set_state(S.FLINCH)
+		state_time = 0.4
+		model.play("Hit_A", 0.04, 1.3, true)
+	elif state in [S.IDLE, S.RETURN]:
 		_set_state(S.CHASE)
 
 
-func take_shot(dmg: float) -> void:
-	take_hit(dmg, 30.0)
+## Постріл з пістоля: збиває зі стрибка, перериває звичайну нечисть.
+func take_shot() -> void:
+	if not is_alive() or state == S.DEATHBLOWN:
+		return
+	active = true
+	model.pulse(Color(1.0, 0.6, 0.2), 1.0)
+	if state == S.ATTACK and cur.has("leap") and leap_started and state_t < float(cur["leap"][1]):
+		global_position.y = leap_from.y
+		_add_posture(45.0)
+		hp = maxf(hp - 15.0, 1.0)
+		Game.say("Збив у стрибку!", "info")
+		if state != S.BROKEN:
+			_set_state(S.KNOCKDOWN)
+			state_time = 1.6
+			model.play("Death_A", 0.05, 1.5, true)
+		return
+	hp = maxf(hp - 12.0, 0.0)
+	if hp <= 0.0:
+		_enter_broken(true)
+		return
+	_add_posture(25.0)
+	if state != S.BROKEN and not (def["superarmor"] and state == S.ATTACK):
+		_set_state(S.FLINCH)
+		state_time = 0.6
+		model.play("Hit_B", 0.04, 1.2, true)
 
 
-func _enter_stagger(t: float) -> void:
-	_set_state(S.STAGGER)
-	stagger_time = t
-	attack_cd = 0.4
+func _add_posture(n: float) -> void:
+	posture += n
+	posture_delay = 1.5
+	if posture >= max_posture:
+		posture = max_posture
+		_enter_broken(false)
+
+
+func _enter_broken(no_hp: bool) -> void:
+	if state == S.BROKEN:
+		return
+	_set_state(S.BROKEN)
+	state_time = 3.5 if is_boss else 3.0
+	danger.visible = false
+	Game.sfx("broken", global_position + Vector3(0, 1.2, 0))
+	if not no_hp:
+		Game.say("Поставу зламано — добий! (ЛКМ)", "info")
+	model.play("Hit_B", 0.05, 0.35, true)
+
+
+func begin_deathblow() -> void:
+	_set_state(S.DEATHBLOWN)
+
+
+func finish_deathblow() -> void:
+	marks -= 1
+	if marks > 0:
+		# у боса друге «життя»: підводиться знову
+		hp = max_hp
+		posture = 0.0
+		phase = 2
+		attack_cd = 1.5
+		_set_state(S.RECOVER)
+		state_t = -1.2
+		model.play("Idle", 0.3)
+		model.pulse(Color(0.4, 0.6, 1.0), 2.0)
+		Game.say("Прокляття не відпускає його. Пилипко підводиться знову.", "info")
+		return
+	_die()
 
 
 func _die() -> void:
@@ -321,11 +498,12 @@ func _die() -> void:
 	hp = 0.0
 	collision_layer = 0
 	velocity = Vector3.ZERO
+	danger.visible = false
 	Game.add_spokuta(int(def["reward"]))
 	died.emit(self)
+	model.play("Death_C_Skeletons" if def["skeleton"] else "Death_A", 0.1)
 	var tw := create_tween()
-	tw.tween_property(visual, "rotation:x", -PI * 0.5, 0.5)
-	tw.parallel().tween_property(visual, "position:y", -0.3, 0.5)
+	tw.tween_interval(2.0)
 	tw.tween_property(visual, "position:y", -2.5, 1.5)
 	tw.tween_callback(func(): visible = false)
 
@@ -339,13 +517,17 @@ func reset_enemy() -> void:
 	global_position = home
 	velocity = Vector3.ZERO
 	hp = max_hp
-	poise = max_poise
+	posture = 0.0
+	marks = def.get("marks", 1)
+	phase = 1
 	attack_cd = 0.0
+	blocks_in_row = 0
+	counter_next = false
 	visual.rotation = Vector3(0, home_yaw, 0)
 	visual.position = Vector3.ZERO
-	weapon_pivot.rotation = Vector3.ZERO
 	active = not is_boss
 	_set_state(S.IDLE)
+	_idle_pose()
 
 
 # --- Допоміжне ---------------------------------------------------------------
@@ -369,51 +551,3 @@ func _face(dir: Vector3, speed: float, delta: float) -> void:
 	if dir.length() < 0.05:
 		return
 	visual.rotation.y = lerp_angle(visual.rotation.y, U.yaw_to(dir), clampf(speed * delta, 0.0, 1.0))
-
-
-func _update_visual(delta: float) -> void:
-	flash = maxf(flash - delta, 0.0)
-	var glow := 0.0
-	var glow_col := Color(1.0, 0.8, 0.2)
-	var rot := Vector3.ZERO
-	var wpos := Vector3.ZERO
-	if state == S.ATTACK:
-		var windup: float = cur["windup"]
-		var first_hit: float = cur["hits"][0]["t"]
-		var p := clampf(state_t / windup, 0.0, 1.0)
-		if state_t < first_hit:
-			glow = p * p * 4.0
-		if not cur["parryable"]:
-			glow_col = Color(1.0, 0.1, 0.05)
-		var after := state_t >= first_hit
-		match cur["anim"]:
-			"overhead":
-				rot = Vector3(lerpf(0.0, 2.3, p) if not after else -0.7, 0, 0)
-			"sweep":
-				var n := 0
-				for i in hits_done.size():
-					if hits_done[i]:
-						n += 1
-				var side := 1.0 if n % 2 == 0 else -1.0
-				rot = Vector3(-0.1, lerpf(0.0, -1.6 * side, p) if state_t < float(cur["hits"][mini(n, cur["hits"].size() - 1)]["t"]) else 1.4 * side, 0)
-			"thrust":
-				rot = Vector3(-0.1, 0, 0)
-				wpos = Vector3(0, 0, lerpf(0.0, 0.4, p) if not after else -0.5)
-			"spin":
-				rot = Vector3(-1.4, 0, 0)
-				if state_t >= windup - 0.25 and state_t < windup + 0.3:
-					visual.rotation.y += delta * 22.0
-	elif state == S.STAGGER:
-		rot = Vector3(-1.2, 0.5, 0)
-		visual.rotation.x = lerpf(visual.rotation.x, 0.3, 10.0 * delta)
-	if state != S.STAGGER and state != S.DEAD:
-		visual.rotation.x = lerpf(visual.rotation.x, 0.0, 10.0 * delta)
-	weapon_pivot.rotation = weapon_pivot.rotation.lerp(rot, clampf(18.0 * delta, 0.0, 1.0))
-	weapon_pivot.position = weapon_pivot.position.lerp(Vector3(float(def["radius"]) * 0.9, float(def["height"]) * 0.62, 0) + wpos, clampf(18.0 * delta, 0.0, 1.0))
-
-	weapon_mat.emission_enabled = glow > 0.05
-	weapon_mat.emission = glow_col
-	weapon_mat.emission_energy_multiplier = glow
-	body_mat.emission_enabled = flash > 0.0 or glow > 0.05
-	body_mat.emission = Color.WHITE if flash > 0.0 else glow_col
-	body_mat.emission_energy_multiplier = flash * 10.0 if flash > 0.0 else glow * 0.07

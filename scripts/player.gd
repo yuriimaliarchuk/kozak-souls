@@ -1,45 +1,51 @@
 class_name Player
 extends CharacterBody3D
-## Козак: рух, камера від третьої особи, лок-он, шабля, перекид, парування, пістоль, оковита.
+## Козак. Бій у дусі Sekiro: витривалості немає, замість неї — ПОСТАВА.
+## ПКМ (утримувати) — блок; натиснути в момент удару — ПАРУВАННЯ (іскри, дзвін, постава ворога росте).
+## Часте клацання блоку звужує вікно парування. Повна постава = козак збитий з ніг.
+## Ворога з повною поставою (або без здоров'я) добивають ЛКМ — смертельний удар.
 
-enum S { FREE, ATTACK, DODGE, PARRY, SHOOT, HEAL, HITSTUN, DEAD, REST }
+enum S { FREE, ATTACK, GUARD, DODGE, SHOOT, HEAL, HITSTUN, BROKEN, DEATHBLOW, DEAD, REST }
 
 const MAX_HP := 100.0
-const MAX_ST := 100.0
-const WALK := 4.4
-const RUN := 7.2
+const MAX_POSTURE := 100.0
+const RUN := 5.6
+const SPRINT := 7.8
+const LOCK_SPEED := 3.6
+const GUARD_SPEED := 2.0
 const GRAVITY := 22.0
-const ST_REGEN := 40.0
-const ST_DELAY := 0.6
 
-const DODGE_TIME := 0.5
-const DODGE_SPEED := 10.0
-const DODGE_COST := 20.0
-const IFRAME_FROM := 0.04
-const IFRAME_TO := 0.36
+const DEFLECT_WINDOW := 0.2      # с після натискання блоку
+const DEFLECT_SPAM_WINDOW := 0.07
+const SPAM_GAP := 0.45           # якщо блок натиснули знову швидше — вікно звужується
+const POSTURE_DELAY := 1.0
+const POSTURE_REGEN := 14.0
 
-const PARRY_WINDOW := 0.22
-const PARRY_TIME := 0.55
-const PARRY_COST := 10.0
+const DODGE_TIME := 0.42
+const DODGE_SPEED := 9.5
+const IFRAME_FROM := 0.03
+const IFRAME_TO := 0.32
 
-const PISTOL_FIRE_T := 0.35
-const PISTOL_TIME := 0.8
+const PISTOL_FIRE_T := 0.3
+const PISTOL_TIME := 0.75
 const PISTOL_RELOAD := 3.0
-const PISTOL_DMG := 30.0
-const PISTOL_CRIT := 130.0
-
-const HEAL_T := 0.6
-const HEAL_TIME := 1.0
+const HEAL_T := 0.5
+const HEAL_TIME := 1.1
 const HEAL_AMOUNT := 45.0
+const DEATHBLOW_T := 0.45
+const DEATHBLOW_TIME := 1.1
 
-## Удари шаблею. hit_t — момент влучання, combo_open — коли можна вводити наступну дію.
-const ATTACKS := {
-	"light": {"stamina": 16.0, "hit_t": 0.2, "total": 0.52, "combo_open": 0.3, "dmg": 18.0, "poise": 12.0, "reach": 2.5, "arc": 110.0, "step": 3.5},
-	"heavy": {"stamina": 30.0, "hit_t": 0.5, "total": 1.0, "combo_open": 0.75, "dmg": 42.0, "poise": 40.0, "reach": 2.8, "arc": 130.0, "step": 4.0},
-}
+## Комбо шаблею (ЛКМ) і важкий удар (Q, пробиває блок ворога).
+const COMBO := [
+	{"anim": "1H_Melee_Attack_Slice_Diagonal", "hit_t": 0.22, "total": 0.5, "open": 0.28, "dmg": 14.0, "posture": 10.0, "reach": 2.6, "arc": 110.0, "step": 3.5},
+	{"anim": "1H_Melee_Attack_Slice_Horizontal", "hit_t": 0.2, "total": 0.48, "open": 0.26, "dmg": 14.0, "posture": 10.0, "reach": 2.6, "arc": 130.0, "step": 3.0},
+	{"anim": "1H_Melee_Attack_Chop", "hit_t": 0.3, "total": 0.65, "open": 0.4, "dmg": 20.0, "posture": 16.0, "reach": 2.7, "arc": 100.0, "step": 4.0},
+]
+const HEAVY := {"anim": "2H_Melee_Attack_Chop", "hit_t": 0.55, "total": 1.0, "open": 0.75, "dmg": 30.0, "posture": 32.0, "reach": 2.9, "arc": 120.0, "step": 4.5, "heavy": true}
 
 var hp := MAX_HP
-var stamina := MAX_ST
+var posture := 0.0
+var posture_delay := 0.0
 var okovyta := 3
 var okovyta_max := 3
 var powder := 3
@@ -47,18 +53,22 @@ var powder_max := 3
 
 var state: int = S.FREE
 var state_t := 0.0
-var st_delay := 0.0
-var cur_attack := ""
+var cur: Dictionary = {}
 var combo := 0
 var queued := ""
 var hit_done := false
 var dodge_dir := Vector3.ZERO
-var dodge_roll := true
 var knockback := Vector3.ZERO
 var pistol_cd := 0.0
-var lock_target: Node3D = null
+var lock_target: Enemy = null
 var near_vatra: Node = null
 var sprinting := false
+var guard_t := 0.0          # скільки тримаємо блок
+var deflect_window := DEFLECT_WINDOW
+var last_guard_release := -10.0
+var clock := 0.0
+var db_target: Enemy = null
+var broken_time := 1.4
 
 # камера
 var cam_yaw := 0.0
@@ -69,14 +79,8 @@ var cam_arm: SpringArm3D
 var camera: Camera3D
 var shake := 0.0
 
-# візуал
-var visual: Node3D       # поворот за напрямком
-var tumble: Node3D       # перекид / падіння
-var sabre_pivot: Node3D
-var pistol_pivot: Node3D
-var flash_light: OmniLight3D
-var coat_mat: StandardMaterial3D
-var hurt_flash := 0.0
+var visual: Node3D
+var model: CharModel
 
 
 func _ready() -> void:
@@ -85,7 +89,6 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1 | 4
 	floor_snap_length = 0.4
-
 	var cs := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.4
@@ -94,50 +97,40 @@ func _ready() -> void:
 	cs.position.y = 0.9
 	add_child(cs)
 
-	_build_visual()
+	visual = Node3D.new()
+	add_child(visual)
+	model = CharModel.new().setup(
+		"res://assets/kaykit/Barbarian.glb", 0.85,
+		["Barbarian_Hat", "Barbarian_Cape", "1H_Axe", "1H_Axe_Offhand", "2H_Axe", "Mug", "Barbarian_Round_Shield"],
+		"res://assets/kaykit/Skeleton_Blade.gltf",
+		"res://assets/kaykit/barbarian_kozak.png")
+	visual.add_child(model)
+	_add_cossack_look()
 	_build_camera()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _build_visual() -> void:
-	visual = Node3D.new()
-	add_child(visual)
-	tumble = Node3D.new()
-	tumble.position.y = 0.9
-	visual.add_child(tumble)
-
-	coat_mat = U.mat(Color(0.55, 0.12, 0.1))        # червоний жупан
-	var dark := U.mat(Color(0.12, 0.1, 0.09))       # шаровари/чоботи
-	var skin := U.mat(Color(0.85, 0.66, 0.52))
-	var sash := U.mat(Color(0.15, 0.3, 0.6))
-	var steel := U.mat(Color(0.75, 0.78, 0.8), Color.BLACK, 0.0, 0.3)
-	steel.metallic = 0.8
-
-	U.mesh(tumble, U.capsule(0.36, 1.25), coat_mat, Vector3(0, 0.05, 0))
-	U.mesh(tumble, U.cylinder(0.37, 0.37, 0.14), sash, Vector3(0, 0.0, 0))
-	U.mesh(tumble, U.box(Vector3(0.22, 0.55, 0.24)), dark, Vector3(-0.15, -0.62, 0))
-	U.mesh(tumble, U.box(Vector3(0.22, 0.55, 0.24)), dark, Vector3(0.15, -0.62, 0))
-	U.mesh(tumble, U.sphere(0.21), skin, Vector3(0, 0.82, 0))
-	U.mesh(tumble, U.box(Vector3(0.05, 0.05, 0.28)), dark, Vector3(0, 1.03, 0.08), Vector3(-30, 0, 0))  # оселедець
-	U.mesh(tumble, U.box(Vector3(0.3, 0.03, 0.04)), dark, Vector3(0, 0.74, -0.19))                     # вуса
-
-	sabre_pivot = Node3D.new()
-	sabre_pivot.position = Vector3(0.38, 0.35, -0.05)
-	tumble.add_child(sabre_pivot)
-	U.mesh(sabre_pivot, U.box(Vector3(0.07, 0.12, 0.18)), dark, Vector3(0, 0, -0.05))
-	U.mesh(sabre_pivot, U.box(Vector3(0.025, 0.07, 1.0)), steel, Vector3(0, 0, -0.62), Vector3(0, 0, 0))
-
-	pistol_pivot = Node3D.new()
-	pistol_pivot.position = Vector3(-0.38, 0.35, -0.05)
-	pistol_pivot.visible = false
-	tumble.add_child(pistol_pivot)
-	U.mesh(pistol_pivot, U.box(Vector3(0.06, 0.06, 0.45)), dark, Vector3(0, 0, -0.3))
-	flash_light = OmniLight3D.new()
-	flash_light.light_color = Color(1.0, 0.7, 0.3)
-	flash_light.omni_range = 6.0
-	flash_light.light_energy = 0.0
-	flash_light.position = Vector3(0, 0, -0.6)
-	pistol_pivot.add_child(flash_light)
+## Оселедець і вуса поверх голеної голови моделі.
+func _add_cossack_look() -> void:
+	await get_tree().process_frame
+	var head := BoneAttachment3D.new()
+	head.bone_name = "head"
+	model.skeleton.add_child(head)
+	var look := Node3D.new()
+	look.rotation.y = PI   # у просторі моделі обличчя дивиться в +Z
+	head.add_child(look)
+	var hair := U.mat(Color(0.12, 0.09, 0.07))
+	# оселедець: лежить на маківці і спадає за ліве вухо
+	U.mesh(look, U.box(Vector3(0.1, 0.05, 0.34)), hair, Vector3(0.0, 0.9, 0.06), Vector3(-8, 0, 0))
+	U.mesh(look, U.box(Vector3(0.09, 0.05, 0.3)), hair, Vector3(0.12, 0.82, 0.3), Vector3(-50, 30, 0))
+	U.mesh(look, U.box(Vector3(0.07, 0.05, 0.26)), hair, Vector3(0.26, 0.6, 0.36), Vector3(-80, 35, 0))
+	# брови і довгі вуса
+	U.mesh(look, U.box(Vector3(0.22, 0.07, 0.05)), hair, Vector3(-0.14, 0.54, -0.47), Vector3(0, 0, -8))
+	U.mesh(look, U.box(Vector3(0.22, 0.07, 0.05)), hair, Vector3(0.14, 0.54, -0.47), Vector3(0, 0, 8))
+	U.mesh(look, U.box(Vector3(0.2, 0.06, 0.06)), hair, Vector3(-0.11, 0.24, -0.52), Vector3(0, 0, -20))
+	U.mesh(look, U.box(Vector3(0.2, 0.06, 0.06)), hair, Vector3(0.11, 0.24, -0.52), Vector3(0, 0, 20))
+	U.mesh(look, U.box(Vector3(0.06, 0.2, 0.06)), hair, Vector3(-0.21, 0.1, -0.48))
+	U.mesh(look, U.box(Vector3(0.06, 0.2, 0.06)), hair, Vector3(0.21, 0.1, -0.48))
 
 
 func _build_camera() -> void:
@@ -148,10 +141,10 @@ func _build_camera() -> void:
 	cam_pitch_node = Node3D.new()
 	cam_pivot.add_child(cam_pitch_node)
 	cam_arm = SpringArm3D.new()
-	cam_arm.spring_length = 5.2
+	cam_arm.spring_length = 5.6
 	cam_arm.collision_mask = 1
 	cam_arm.margin = 0.2
-	cam_arm.position = Vector3(0.8, 0, 0)
+	cam_arm.position = Vector3(1.15, 0, 0)
 	cam_pitch_node.add_child(cam_arm)
 	cam_arm.add_excluded_object(get_rid())
 	camera = Camera3D.new()
@@ -188,16 +181,14 @@ func cam_forward() -> Vector3:
 # --- Основний цикл -----------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	clock += delta
 	state_t += delta
 	pistol_cd = maxf(pistol_cd - delta, 0.0)
-	st_delay -= delta
 	_validate_lock()
-
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
 		velocity.y = -0.5
-
 	_buffer_inputs()
 
 	match state:
@@ -205,12 +196,10 @@ func _physics_process(delta: float) -> void:
 			_state_free(delta)
 		S.ATTACK:
 			_state_attack(delta)
+		S.GUARD:
+			_state_guard(delta)
 		S.DODGE:
-			_state_dodge(delta)
-		S.PARRY:
-			_move_horizontal(Vector3.ZERO, 30.0, delta)
-			if state_t >= PARRY_TIME:
-				_to_free()
+			_state_dodge()
 		S.SHOOT:
 			_state_shoot(delta)
 		S.HEAL:
@@ -221,25 +210,34 @@ func _physics_process(delta: float) -> void:
 			velocity.z = knockback.z
 			if state_t >= 0.4:
 				_to_free()
+		S.BROKEN:
+			knockback = knockback.move_toward(Vector3.ZERO, 10.0 * delta)
+			velocity.x = knockback.x
+			velocity.z = knockback.z
+			if state_t >= broken_time:
+				_to_free()
+		S.DEATHBLOW:
+			_state_deathblow(delta)
 		S.DEAD, S.REST:
 			_move_horizontal(Vector3.ZERO, 20.0, delta)
 
-	# витривалість відновлюється лише коли козак не витрачає її
-	var regen_ok := state in [S.FREE, S.HEAL, S.HITSTUN] and not sprinting
-	if regen_ok and st_delay <= 0.0:
-		var rate := ST_REGEN * (0.5 if state == S.HEAL else 1.0)
-		stamina = minf(stamina + rate * delta, MAX_ST)
+	# постава спадає, коли козака не тиснуть; у блоці — швидше; з малим здоров'ям — повільніше
+	posture_delay -= delta
+	if posture_delay <= 0.0 and state != S.BROKEN:
+		var rate := POSTURE_REGEN * lerpf(0.45, 1.0, hp / MAX_HP)
+		if state == S.GUARD:
+			rate *= 2.0
+		posture = maxf(posture - rate * delta, 0.0)
 
 	move_and_slide()
 
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
-	_update_visual(delta)
 
 
 func _buffer_inputs() -> void:
-	if state == S.DEAD or state == S.REST:
+	if state in [S.DEAD, S.REST, S.DEATHBLOW]:
 		return
 	for a in ["light_attack", "heavy_attack", "dodge"]:
 		if Input.is_action_just_pressed(a):
@@ -247,40 +245,21 @@ func _buffer_inputs() -> void:
 
 
 func _state_free(delta: float) -> void:
-	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var dir := Basis(Vector3.UP, cam_yaw) * Vector3(inp.x, 0, inp.y)
-	if dir.length() > 1.0:
-		dir = dir.normalized()
-	sprinting = Input.is_action_pressed("sprint") and dir.length() > 0.2 and stamina > 1.0
-	if sprinting:
-		stamina = maxf(stamina - 14.0 * delta, 0.0)
-		st_delay = ST_DELAY * 0.5
-	var speed := RUN if sprinting else WALK
+	var dir := _input_dir()
+	sprinting = Input.is_action_pressed("sprint") and dir.length() > 0.2
+	var locked := lock_target != null and not sprinting
+	var speed := SPRINT if sprinting else (LOCK_SPEED if locked else RUN)
 	_move_horizontal(dir * speed, 30.0, delta)
-
-	if lock_target and not sprinting:
+	if locked:
 		_face(lock_target.global_position - global_position, 14.0, delta)
 	elif dir.length() > 0.1:
 		_face(dir, 12.0, delta)
+	_locomotion_anim(dir, locked)
 
-	# дії
-	if queued != "":
-		var q := queued
-		queued = ""
-		if q == "light_attack" and stamina > 0.0:
-			_start_attack("light")
-			return
-		if q == "heavy_attack" and stamina > 0.0:
-			_start_attack("heavy")
-			return
-		if q == "dodge" and stamina > 0.0:
-			_start_dodge(dir)
-			return
-	if Input.is_action_just_pressed("parry") and stamina > 0.0:
-		_set_state(S.PARRY)
-		_use_stamina(PARRY_COST)
-		if lock_target:
-			_face(lock_target.global_position - global_position, 100.0, 1.0)
+	if _try_actions(dir):
+		return
+	if Input.is_action_pressed("guard"):
+		_start_guard()
 	elif Input.is_action_just_pressed("pistol"):
 		if powder <= 0:
 			Game.say("Немає пороху. Поповни біля ватри.", "bad")
@@ -288,10 +267,11 @@ func _state_free(delta: float) -> void:
 			Game.say("Пістоль ще не перезаряджено", "bad")
 		else:
 			_set_state(S.SHOOT)
-			pistol_pivot.visible = true
+			model.play_timed("1H_Ranged_Shoot", PISTOL_FIRE_T)
 	elif Input.is_action_just_pressed("heal"):
 		if okovyta > 0:
 			_set_state(S.HEAL)
+			model.play_timed("Use_Item", HEAL_T)
 		else:
 			Game.say("Фляга порожня", "bad")
 	elif Input.is_action_just_pressed("interact") and near_vatra:
@@ -300,43 +280,89 @@ func _state_free(delta: float) -> void:
 		Game.offer_requested.emit(near_vatra)
 
 
-func _start_attack(kind: String) -> void:
-	var chaining := state == S.ATTACK
-	var a: Dictionary = ATTACKS[kind]
+## Атака / перекид із черги. Атака по збитому ворогу поруч — смертельний удар.
+func _try_actions(dir: Vector3) -> bool:
+	if queued == "":
+		return false
+	var q := queued
+	queued = ""
+	if q == "light_attack":
+		var t := _deathblow_target()
+		if t:
+			_start_deathblow(t)
+		else:
+			_start_attack(COMBO[0], false)
+		return true
+	if q == "heavy_attack":
+		_start_attack(HEAVY, false)
+		return true
+	if q == "dodge":
+		_start_dodge(dir)
+		return true
+	return false
+
+
+func _locomotion_anim(dir: Vector3, locked: bool) -> void:
+	if dir.length() < 0.1:
+		model.play("Idle", 0.2)
+		return
+	if not locked:
+		model.play("Running_B" if sprinting else "Running_A", 0.15, 1.0)
+		return
+	var local := visual.global_transform.basis.inverse() * dir
+	if absf(local.x) > absf(local.z):
+		model.play("Running_Strafe_Right" if local.x > 0.0 else "Running_Strafe_Left", 0.15, 0.75)
+	elif local.z > 0.0:
+		model.play("Walking_Backwards", 0.15, 1.2)
+	else:
+		model.play("Walking_A", 0.15, 1.5)
+
+
+func _start_attack(a: Dictionary, chaining: bool) -> void:
 	_set_state(S.ATTACK)
-	cur_attack = kind
-	hit_done = false
-	combo = combo + 1 if chaining else 0
-	_use_stamina(a["stamina"])
+	cur = a
+	if not chaining or a.has("heavy"):
+		combo = 0
 	if lock_target:
 		_face(lock_target.global_position - global_position, 100.0, 1.0)
+	model.play_timed(a["anim"], a["hit_t"])
 
 
 func _state_attack(delta: float) -> void:
-	var a: Dictionary = ATTACKS[cur_attack]
-	var hit_t: float = a["hit_t"]
+	var hit_t: float = cur["hit_t"]
 	if state_t < hit_t:
 		if lock_target:
 			_face(lock_target.global_position - global_position, 10.0, delta)
-		_move_horizontal(forward() * float(a["step"]), 60.0, delta)
+		_move_horizontal(forward() * float(cur["step"]), 60.0, delta)
 	else:
 		_move_horizontal(Vector3.ZERO, 25.0, delta)
 	if not hit_done and state_t >= hit_t:
 		hit_done = true
-		_melee(a)
-	if state_t >= float(a["combo_open"]) and queued != "":
+		_melee(cur)
+	# після удару можна одразу стати в блок — парування перериває відновлення, як у Sekiro
+	if hit_done and Input.is_action_just_pressed("guard"):
+		_start_guard()
+		return
+	if state_t >= float(cur["open"]) and queued != "":
 		var q := queued
 		queued = ""
-		if q == "light_attack" and stamina > 0.0:
-			_start_attack("light")
+		if q == "light_attack":
+			var t := _deathblow_target()
+			if t:
+				_start_deathblow(t)
+			elif cur.has("heavy"):
+				_start_attack(COMBO[0], false)
+			else:
+				combo = (combo + 1) % COMBO.size()
+				_start_attack(COMBO[combo], true)
 			return
-		if q == "heavy_attack" and stamina > 0.0:
-			_start_attack("heavy")
+		if q == "heavy_attack":
+			_start_attack(HEAVY, false)
 			return
-		if q == "dodge" and stamina > 0.0:
+		if q == "dodge":
 			_start_dodge(_input_dir())
 			return
-	if state_t >= float(a["total"]):
+	if state_t >= float(cur["total"]):
 		combo = 0
 		_to_free()
 
@@ -344,33 +370,145 @@ func _state_attack(delta: float) -> void:
 func _melee(a: Dictionary) -> void:
 	var landed := false
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.is_alive() and U.in_arc(global_position, forward(), e.global_position, a["reach"], a["arc"]):
-			e.take_hit(a["dmg"], a["poise"])
+		var en := e as Enemy
+		if en.is_alive() and U.in_arc(global_position, forward(), en.global_position, a["reach"], a["arc"]):
+			en.take_hit(a["dmg"], a["posture"], a.has("heavy"))
 			landed = true
 	if landed:
-		Game.hitstop(0.06 if cur_attack == "heavy" else 0.04)
-		shake = maxf(shake, 0.35 if cur_attack == "heavy" else 0.2)
+		Game.hitstop(0.06 if a.has("heavy") else 0.04)
+		shake = maxf(shake, 0.3 if a.has("heavy") else 0.18)
 
+
+# --- Блок і парування --------------------------------------------------------
+
+func _start_guard() -> void:
+	var gap := clock - last_guard_release
+	deflect_window = DEFLECT_SPAM_WINDOW if gap < SPAM_GAP else DEFLECT_WINDOW
+	_set_state(S.GUARD)
+	guard_t = 0.0
+	model.play("Blocking", 0.06)
+
+
+func _state_guard(delta: float) -> void:
+	guard_t += delta
+	var dir := _input_dir()
+	_move_horizontal(dir * GUARD_SPEED, 25.0, delta)
+	if lock_target:
+		_face(lock_target.global_position - global_position, 14.0, delta)
+	elif dir.length() > 0.1:
+		_face(dir, 8.0, delta)
+	if model.current == "Block_Hit" and state_t > 0.3:
+		model.play("Blocking", 0.1)
+	if not Input.is_action_pressed("guard"):
+		last_guard_release = clock
+		_to_free()
+		return
+	if queued != "":
+		last_guard_release = clock
+		_try_actions(dir)
+
+
+## Удар ворога. kind: "normal" | "thrust" (можна парувати або перехопити перекидом назустріч) | "perilous" (лише ухилятися).
+## Повертає: "deflect", "block", "mikiri", "dodged" або "hit".
+func receive_attack(dmg: float, posture_dmg: float, attacker: Node3D, kind: String = "normal") -> String:
+	if state in [S.DEAD, S.REST, S.DEATHBLOW]:
+		return "dodged"
+	var to_attacker := U.flat(attacker.global_position - global_position).normalized()
+	if state == S.DODGE and state_t > IFRAME_FROM and state_t < IFRAME_TO:
+		if kind == "thrust" and dodge_dir.dot(to_attacker) > 0.5:
+			Game.say("Перехоплення!", "info")
+			Game.sfx("block", global_position + Vector3(0, 1, 0))
+			Game.hitstop(0.12, 0.02)
+			shake = maxf(shake, 0.3)
+			return "mikiri"
+		return "dodged"
+	var facing := forward().dot(to_attacker) > 0.0
+	var spark_pos := global_position + to_attacker * 0.7 + Vector3(0, 1.25, 0)
+	if state == S.GUARD and facing and kind != "perilous":
+		if guard_t <= deflect_window:
+			posture = minf(posture + posture_dmg * 0.2, MAX_POSTURE - 1.0)
+			posture_delay = POSTURE_DELAY * 0.5
+			Game.sparks(spark_pos, Color(1.0, 0.8, 0.35), 34)
+			Game.sfx("deflect", spark_pos)
+			Game.hitstop(0.07, 0.03)
+			shake = maxf(shake, 0.15)
+			model.pulse(Color(1.0, 0.8, 0.3), 0.6)
+			model.play("Block_Hit", 0.03, 2.5, true)
+			guard_t = 0.0   # серію ударів можна парувати підряд, якщо тримати ритм
+			return "deflect"
+		# звичайний блок: здоров'я ціле, але постава росте
+		posture += posture_dmg
+		posture_delay = POSTURE_DELAY
+		Game.sparks(spark_pos, Color(0.9, 0.6, 0.4), 10)
+		Game.sfx("block", spark_pos, -4.0)
+		model.play("Block_Hit", 0.05, 1.8, true)
+		knockback = -to_attacker * 2.0
+		velocity.x = knockback.x
+		velocity.z = knockback.z
+		if posture >= MAX_POSTURE:
+			_break_posture(to_attacker)
+		return "block"
+	# пропущений удар
+	hp -= dmg
+	posture += posture_dmg * 0.5
+	posture_delay = POSTURE_DELAY
+	model.pulse(Color(1.0, 0.15, 0.1), 1.0)
+	Game.sfx("hit", global_position + Vector3(0, 1, 0))
+	shake = maxf(shake, 0.45)
+	Game.hitstop(0.05)
+	if hp <= 0.0:
+		_die()
+	elif posture >= MAX_POSTURE:
+		_break_posture(to_attacker)
+	else:
+		_set_state(S.HITSTUN)
+		queued = ""
+		knockback = -to_attacker * 4.0
+		model.play("Hit_A", 0.05, 1.2, true)
+	return "hit"
+
+
+func _break_posture(to_attacker: Vector3) -> void:
+	_set_state(S.BROKEN)
+	broken_time = 1.4
+	posture = MAX_POSTURE * 0.5
+	queued = ""
+	knockback = -to_attacker * 3.0
+	Game.sfx("broken", global_position + Vector3(0, 1, 0))
+	Game.say("Поставу зламано!", "bad")
+	model.play("Hit_B", 0.05, 0.6, true)
+
+
+# --- Інші дії ----------------------------------------------------------------
 
 func _start_dodge(dir: Vector3) -> void:
 	_set_state(S.DODGE)
-	_use_stamina(DODGE_COST)
 	if dir.length() > 0.1:
 		dodge_dir = dir.normalized()
-		dodge_roll = true
-		visual.rotation.y = U.yaw_to(dodge_dir)
 	else:
-		dodge_dir = -forward()   # відскок назад
-		dodge_roll = false
+		dodge_dir = -forward()
+	var local := visual.global_transform.basis.inverse() * dodge_dir
+	var n := "Dodge_Forward"
+	if absf(local.x) > absf(local.z):
+		n = "Dodge_Right" if local.x > 0.0 else "Dodge_Left"
+	elif local.z > 0.0:
+		n = "Dodge_Backward"
+	if lock_target == null:
+		if dir.length() > 0.1:
+			visual.rotation.y = U.yaw_to(dodge_dir)
+			n = "Dodge_Forward"
+		else:
+			n = "Dodge_Backward"
+	model.play(n, 0.05, model.anim_length(n) / DODGE_TIME, true)
 
 
-func _state_dodge(delta: float) -> void:
+func _state_dodge() -> void:
 	var p := state_t / DODGE_TIME
-	var spd := DODGE_SPEED * (1.0 - p * p) if dodge_roll else DODGE_SPEED * 0.75 * (1.0 - p)
+	var spd := DODGE_SPEED * (1.0 - p * p)
 	velocity.x = dodge_dir.x * spd
 	velocity.z = dodge_dir.z * spd
 	if state_t >= DODGE_TIME * 0.75 and queued in ["light_attack", "heavy_attack"]:
-		_to_free()   # атака одразу після перекиду обробиться у FREE
+		_to_free()
 		return
 	if state_t >= DODGE_TIME:
 		_to_free()
@@ -385,82 +523,91 @@ func _state_shoot(delta: float) -> void:
 		hit_done = true
 		powder -= 1
 		pistol_cd = PISTOL_RELOAD
-		flash_light.light_energy = 6.0
 		shake = maxf(shake, 0.3)
+		var muzzle := global_position + forward() * 0.9 + Vector3(0, 1.3, 0)
+		Game.sparks(muzzle, Color(1.0, 0.6, 0.2), 16)
+		Game.sfx("shot", muzzle)
 		if target:
-			if target.is_staggered():
-				target.take_shot(PISTOL_CRIT)
-				Game.say("Критичний постріл!", "info")
-				Game.hitstop(0.12)
-			else:
-				target.take_shot(PISTOL_DMG)
+			target.take_shot()
 	if state_t >= PISTOL_TIME:
-		pistol_pivot.visible = false
 		_to_free()
 
 
-func _shot_target() -> Node3D:
+func _shot_target() -> Enemy:
 	if lock_target and global_position.distance_to(lock_target.global_position) < 25.0:
 		return lock_target
-	var best: Node3D = null
+	var best: Enemy = null
 	var best_d := 25.0
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.is_alive() and U.in_arc(global_position, forward(), e.global_position, 25.0, 40.0):
-			var d := global_position.distance_to(e.global_position)
+		var en := e as Enemy
+		if en.is_alive() and U.in_arc(global_position, forward(), en.global_position, 25.0, 40.0):
+			var d := global_position.distance_to(en.global_position)
 			if d < best_d:
 				best_d = d
-				best = e
+				best = en
 	return best
 
 
 func _state_heal(delta: float) -> void:
-	var inp := _input_dir()
-	_move_horizontal(inp * 1.4, 20.0, delta)
+	_move_horizontal(_input_dir() * 1.4, 20.0, delta)
 	if not hit_done and state_t >= HEAL_T:
 		hit_done = true
 		okovyta -= 1
 		hp = minf(hp + HEAL_AMOUNT, MAX_HP)
+		model.pulse(Color(1.0, 0.7, 0.3), 0.5)
 	if state_t >= HEAL_TIME:
 		_to_free()
 
 
-# --- Отримання ударів --------------------------------------------------------
+func _deathblow_target() -> Enemy:
+	var best: Enemy = null
+	var best_d := 3.4
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as Enemy
+		if en.can_be_deathblown():
+			var d := U.flat(en.global_position - global_position).length()
+			if d < best_d:
+				best_d = d
+				best = en
+	return best
 
-## Повертає "dodged", "parried" або "hit".
-func receive_attack(dmg: float, attacker: Node3D, parryable: bool) -> String:
-	if state == S.DEAD or state == S.REST:
-		return "dodged"
-	if state == S.DODGE and state_t > IFRAME_FROM and state_t < IFRAME_TO:
-		return "dodged"
-	var to_attacker := U.flat(attacker.global_position - global_position).normalized()
-	if state == S.PARRY and state_t <= PARRY_WINDOW and forward().dot(to_attacker) > 0.2:
-		if parryable:
-			Game.hitstop(0.1, 0.02)
-			shake = maxf(shake, 0.25)
-			Game.say("Парування!", "info")
-			return "parried"
-	hp -= dmg
-	hurt_flash = 0.25
-	shake = maxf(shake, 0.5)
-	Game.hitstop(0.05)
-	if hp <= 0.0:
-		_die()
+
+func _start_deathblow(t: Enemy) -> void:
+	_set_state(S.DEATHBLOW)
+	db_target = t
+	t.begin_deathblow()
+	var to := U.flat(t.global_position - global_position)
+	visual.rotation.y = U.yaw_to(to)
+	model.play_timed("1H_Melee_Attack_Stab", DEATHBLOW_T)
+
+
+func _state_deathblow(delta: float) -> void:
+	if db_target and state_t < DEATHBLOW_T:
+		var to := U.flat(db_target.global_position - global_position)
+		if to.length() > 1.4:
+			_move_horizontal(to.normalized() * 8.0, 80.0, delta)
+		else:
+			_move_horizontal(Vector3.ZERO, 80.0, delta)
 	else:
-		_set_state(S.HITSTUN)
-		queued = ""
-		pistol_pivot.visible = false
-		knockback = -to_attacker * 4.0
-	return "hit"
+		_move_horizontal(Vector3.ZERO, 40.0, delta)
+	if not hit_done and state_t >= DEATHBLOW_T:
+		hit_done = true
+		if db_target:
+			Game.hitstop(0.18, 0.02)
+			shake = maxf(shake, 0.6)
+			Game.sfx("deathblow", db_target.global_position + Vector3(0, 1, 0))
+			Game.sparks(db_target.global_position + Vector3(0, 1.2, 0), Color(0.8, 0.05, 0.05), 40)
+			db_target.finish_deathblow()
+	if state_t >= DEATHBLOW_TIME:
+		db_target = null
+		_to_free()
 
 
 func _die() -> void:
 	hp = 0.0
 	_set_state(S.DEAD)
 	lock_target = null
-	pistol_pivot.visible = false
-	var tw := create_tween()
-	tw.tween_property(tumble, "rotation:x", PI * 0.5, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(tumble, "position:y", 0.35, 0.6)
+	model.play("Death_A", 0.1)
 	Game.player_died.emit(global_position)
 
 
@@ -468,8 +615,6 @@ func respawn(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
 	refill()
-	tumble.rotation = Vector3.ZERO
-	tumble.position.y = 0.9
 	visual.rotation.y = 0.0
 	cam_yaw = 0.0
 	cam_pitch = -0.38
@@ -480,7 +625,7 @@ func respawn(pos: Vector3) -> void:
 
 func refill() -> void:
 	hp = MAX_HP
-	stamina = MAX_ST
+	posture = 0.0
 	okovyta = okovyta_max
 	powder = powder_max
 	pistol_cd = 0.0
@@ -489,6 +634,7 @@ func refill() -> void:
 func start_rest() -> void:
 	_set_state(S.REST)
 	lock_target = null
+	model.play("Sit_Floor_Down", 0.2)
 
 
 func end_rest() -> void:
@@ -505,13 +651,14 @@ func _toggle_lock() -> void:
 	if lock_target:
 		lock_target = null
 		return
-	var best: Node3D = null
+	var best: Enemy = null
 	var best_score := INF
 	var cf := cam_forward()
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not e.is_alive():
+		var en := e as Enemy
+		if not en.is_alive():
 			continue
-		var to := U.flat(e.global_position - global_position)
+		var to := U.flat(en.global_position - global_position)
 		var d := to.length()
 		if d > 22.0:
 			continue
@@ -521,7 +668,7 @@ func _toggle_lock() -> void:
 		var score := d + ang * 12.0
 		if score < best_score:
 			best_score = score
-			best = e
+			best = en
 	lock_target = best
 
 
@@ -534,7 +681,8 @@ func _validate_lock() -> void:
 
 func _input_dir() -> Vector3:
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	return Basis(Vector3.UP, cam_yaw) * Vector3(inp.x, 0, inp.y)
+	var d := Basis(Vector3.UP, cam_yaw) * Vector3(inp.x, 0, inp.y)
+	return d.normalized() if d.length() > 1.0 else d
 
 
 func _move_horizontal(target: Vector3, accel: float, delta: float) -> void:
@@ -550,11 +698,6 @@ func _face(dir: Vector3, speed: float, delta: float) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, U.yaw_to(dir), clampf(speed * delta, 0.0, 1.0))
 
 
-func _use_stamina(n: float) -> void:
-	stamina = maxf(stamina - n, 0.0)
-	st_delay = ST_DELAY
-
-
 func _set_state(s: int) -> void:
 	state = s
 	state_t = 0.0
@@ -566,61 +709,19 @@ func _to_free() -> void:
 	_set_state(S.FREE)
 
 
-# --- Камера і процедурна анімація --------------------------------------------
-
 func _update_camera(delta: float) -> void:
 	var target := global_position + Vector3(0, 1.6, 0)
+	if lock_target:
+		# у бою кадр між козаком і ворогом, щоб голова козака не закривала супротивника
+		target = target.lerp(lock_target.global_position + Vector3(0, 1.3, 0), 0.35)
 	cam_pivot.global_position = cam_pivot.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
 	if lock_target:
 		var to := U.flat(lock_target.global_position - global_position)
 		if to.length() > 0.5:
 			cam_yaw = lerp_angle(cam_yaw, U.yaw_to(to), 1.0 - exp(-8.0 * delta))
-		cam_pitch = lerpf(cam_pitch, -0.42, 1.0 - exp(-4.0 * delta))
+		cam_pitch = lerpf(cam_pitch, -0.5, 1.0 - exp(-4.0 * delta))
 	cam_pivot.rotation = Vector3(0, cam_yaw, 0)
 	cam_pitch_node.rotation = Vector3(cam_pitch, 0, 0)
 	camera.h_offset = randf_range(-1.0, 1.0) * shake * 0.12
 	camera.v_offset = randf_range(-1.0, 1.0) * shake * 0.12
 	shake = maxf(shake - delta * 2.5, 0.0)
-
-
-func _update_visual(delta: float) -> void:
-	# спалах пістоля
-	flash_light.light_energy = maxf(flash_light.light_energy - delta * 40.0, 0.0)
-	# червоний спалах при пораненні
-	hurt_flash = maxf(hurt_flash - delta, 0.0)
-	coat_mat.emission_enabled = hurt_flash > 0.0
-	coat_mat.emission = Color(1, 0.2, 0.1)
-	coat_mat.emission_energy_multiplier = hurt_flash * 8.0
-
-	var rest_pose := Vector3(-0.8, 0.25, 0.0)
-	var target_rot := rest_pose
-	match state:
-		S.ATTACK:
-			var a: Dictionary = ATTACKS[cur_attack]
-			var p := clampf(state_t / float(a["hit_t"]), 0.0, 1.0)
-			var e := ease(p, 0.4)
-			if cur_attack == "light":
-				var side := 1.0 if combo % 2 == 0 else -1.0
-				target_rot = Vector3(-0.15, lerpf(-1.7 * side, 1.5 * side, e), 0.0)
-			else:
-				target_rot = Vector3(lerpf(2.4, -0.9, e), 0.0, 0.0)
-			sabre_pivot.rotation = target_rot
-		S.PARRY:
-			sabre_pivot.rotation = Vector3(0.35, 1.2, 1.2)
-		S.SHOOT:
-			pistol_pivot.rotation = Vector3(0, 0, 0)
-			sabre_pivot.rotation = sabre_pivot.rotation.lerp(rest_pose, 10.0 * delta)
-		S.DODGE:
-			if dodge_roll:
-				tumble.rotation.x = -TAU * clampf(state_t / DODGE_TIME, 0.0, 1.0)
-				tumble.position.y = 0.9 - sin(clampf(state_t / DODGE_TIME, 0.0, 1.0) * PI) * 0.45
-		S.HEAL:
-			sabre_pivot.rotation = sabre_pivot.rotation.lerp(rest_pose, 10.0 * delta)
-			tumble.rotation.x = lerpf(tumble.rotation.x, 0.35 if state_t < HEAL_T else 0.0, 10.0 * delta)
-		S.DEAD:
-			pass
-		_:
-			sabre_pivot.rotation = sabre_pivot.rotation.lerp(rest_pose, 12.0 * delta)
-	if state != S.DODGE and state != S.DEAD and state != S.HEAL:
-		tumble.rotation.x = lerpf(tumble.rotation.x, 0.0, 15.0 * delta)
-		tumble.position.y = lerpf(tumble.position.y, 0.9, 15.0 * delta)
